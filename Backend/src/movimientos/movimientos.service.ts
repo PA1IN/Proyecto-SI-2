@@ -29,7 +29,9 @@ import { PostventaRepository } from './repositories/postventa.repository.js';
 import { ConsultaDevolucion } from './interfaces/devolucion-postventa.interface.js';
 import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto.js';
 import { ResultadoDevolucion } from './interfaces/resultado-devolucion.interface.js';
+import { ComprasRepository } from './repositories/compras.repository.js';
 
+const ESTADOS_OC_REPECIONABLES = new Set(['EMITIDA', 'CON_PROBLEMAS']);
 @Injectable()
 export class MovimientosService {
   constructor(
@@ -38,6 +40,7 @@ export class MovimientosService {
     private readonly movimientoRepo: MovimientoRepository,
     private readonly reservaStrategy: ReservaStrategy,
     private readonly postventaRepo: PostventaRepository,
+    private readonly comprasRepo: ComprasRepository,
   ) {}
 
   async obtenerHistorial(): Promise<InvMovimiento[]> {
@@ -428,7 +431,35 @@ export class MovimientosService {
         );
         if (previa) return this.recepcionExistente(dto, previa);
 
+        const oc = await this.comprasRepo.findOrdenCompraPorId(
+          dto.id_oc,
+          manager,
+        );
+        if (!oc) {
+          throw new NotFoundException(
+            `La orden de compra ${dto.id_oc} no existe en Compras`,
+          );
+        }
+        if (oc?.id_proveedor !== dto.id_proveedor) {
+          throw new ConflictException(
+            `El proveedor ${dto.id_proveedor} no coincide con el proveedor de la OC ${dto.id_oc}`,
+          );
+        }
+        if (!ESTADOS_OC_REPECIONABLES.has(oc.estado)) {
+          throw new ConflictException(
+            `La OC ${dto.id_oc} está en estado ${oc.estado} y no admite recepciones`,
+          );
+        }
+        const productosOC = new Set(oc.productos);
         const idsProducto = [...new Set(dto.lineas.map((l) => l.id_producto))];
+        const productoFueraDeOC = idsProducto.find(
+          (id) => !productosOC.has(id),
+        );
+        if (productoFueraDeOC !== undefined) {
+          throw new ConflictException(
+            `El producto ${productoFueraDeOC} no pertenece a la OC ${dto.id_oc}`,
+          );
+        }
         const productos = await manager.findBy(InvProducto, {
           id_producto: In(idsProducto),
         });
