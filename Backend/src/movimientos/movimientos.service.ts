@@ -31,7 +31,7 @@ import { RegistrarDevolucionDto } from './dto/registrar-devolucion.dto.js';
 import { ResultadoDevolucion } from './interfaces/resultado-devolucion.interface.js';
 import { ComprasRepository } from './repositories/compras.repository.js';
 
-const ESTADOS_OC_REPECIONABLES = new Set(['EMITIDA', 'CON_PROBLEMAS']);
+const ESTADOS_OC_RECEPCIONABLES = new Set(['EMITIDA', 'CON_PROBLEMAS']);
 @Injectable()
 export class MovimientosService {
   constructor(
@@ -445,7 +445,7 @@ export class MovimientosService {
             `El proveedor ${dto.id_proveedor} no coincide con el proveedor de la OC ${dto.id_oc}`,
           );
         }
-        if (!ESTADOS_OC_REPECIONABLES.has(oc.estado)) {
+        if (!ESTADOS_OC_RECEPCIONABLES.has(oc.estado)) {
           throw new ConflictException(
             `La OC ${dto.id_oc} está en estado ${oc.estado} y no admite recepciones`,
           );
