@@ -1,6 +1,7 @@
 -- Vistas SQL de KPIs para Power BI (Sprint 4, tarea S4.2).
 -- Cubren la vista táctica (operación semanal) y estratégica (tendencia mensual) en unidades.
--- Todas las tablas van calificadas con el schema inventario. Idempotente (CREATE OR REPLACE VIEW).
+-- Todas las tablas van calificadas con el schema inventario y los meses se calculan en
+-- hora de Chile (America/Santiago). Idempotente (CREATE OR REPLACE VIEW).
 
 BEGIN;
 
@@ -57,7 +58,7 @@ SELECT
   e.id_movimiento AS id_movimiento_egreso,
   r.fecha_registro AS fecha_reserva,
   e.fecha_registro AS fecha_egreso,
-  date_trunc('month', e.fecha_registro)::date AS mes,
+  date_trunc('month', e.fecha_registro AT TIME ZONE 'America/Santiago')::date AS mes,
   ROUND(EXTRACT(EPOCH FROM (e.fecha_registro - r.fecha_registro)) / 3600.0, 2) AS horas_despacho,
   COALESCE(SUM(d.cantidad), 0)::int AS unidades_egresadas
 FROM inventario.inv_movimiento r
@@ -87,10 +88,10 @@ WHERE m.tipo_operacion = 'RESERVA'
 GROUP BY m.id_movimiento, m.id_pedido, m.fecha_registro;
 
 -- ============================================================================
--- VISTA ESTRATÉGICA (tendencia mensual)
+-- VISTA ESTRATÉGICA (tendencia mensual — 3 KPIs + vista de apoyo mensual)
 -- ============================================================================
 
--- 5) Rotación mensual de inventario (unidades egresadas / stock disponible total actual).
+-- 5) Rotación mensual de inventario (aproximación: unidades egresadas / stock disponible actual).
 CREATE OR REPLACE VIEW inventario.v_kpi_rotacion_mensual AS
 WITH stock_actual AS (
   SELECT COALESCE(SUM(cantidad_disponible), 0)::numeric AS stock_total_disponible
@@ -98,14 +99,14 @@ WITH stock_actual AS (
 ),
 egresos_mes AS (
   SELECT
-    date_trunc('month', m.fecha_registro)::date AS mes,
+    date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date AS mes,
     COUNT(DISTINCT m.id_movimiento)::int AS cantidad_egresos,
     COALESCE(SUM(d.cantidad), 0)::int AS unidades_egresadas
   FROM inventario.inv_movimiento m
   JOIN inventario.inv_detalles_movimiento d ON d.id_movimiento = m.id_movimiento
   WHERE m.tipo_operacion = 'EGRESO'
     AND m.estado = 'COMPLETADO'
-  GROUP BY date_trunc('month', m.fecha_registro)::date
+  GROUP BY date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date
 )
 SELECT
   e.mes,
@@ -121,7 +122,7 @@ ORDER BY e.mes;
 CREATE OR REPLACE VIEW inventario.v_kpi_tasa_devoluciones AS
 WITH base_mensual AS (
   SELECT
-    date_trunc('month', m.fecha_registro)::date AS mes,
+    date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date AS mes,
     COALESCE(SUM(d.cantidad) FILTER (WHERE m.tipo_operacion = 'EGRESO'), 0)::int AS unidades_egresadas,
     COALESCE(SUM(d.cantidad) FILTER (WHERE m.tipo_operacion = 'DEVOLUCION'), 0)::int AS unidades_devueltas,
     COALESCE(SUM(ABS(d.cantidad)) FILTER (
@@ -130,7 +131,7 @@ WITH base_mensual AS (
   FROM inventario.inv_movimiento m
   JOIN inventario.inv_detalles_movimiento d ON d.id_movimiento = m.id_movimiento
   WHERE m.estado = 'COMPLETADO'
-  GROUP BY date_trunc('month', m.fecha_registro)::date
+  GROUP BY date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date
 )
 SELECT
   mes,
@@ -142,14 +143,15 @@ SELECT
 FROM base_mensual
 ORDER BY mes;
 
--- 7) Diferencias de inventario por mes (ajustes negativos vs unidades ingresadas).
+-- 7) Diferencias de inventario por mes (ajustes negativos propios vs unidades ingresadas).
+--    Excluye ajustes con id_devolucion NOT NULL para no contar dos veces las devoluciones no aptas.
 CREATE OR REPLACE VIEW inventario.v_kpi_diferencias_inventario AS
 WITH base_mensual AS (
   SELECT
-    date_trunc('month', m.fecha_registro)::date AS mes,
+    date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date AS mes,
     COALESCE(SUM(d.cantidad) FILTER (WHERE m.tipo_operacion = 'INGRESO'), 0)::int AS unidades_ingresadas,
     COALESCE(SUM(ABS(d.cantidad)) FILTER (
-      WHERE m.tipo_operacion = 'AJUSTE' AND d.cantidad < 0
+      WHERE m.tipo_operacion = 'AJUSTE' AND d.cantidad < 0 AND m.id_devolucion IS NULL
     ), 0)::int AS unidades_ajuste_negativo,
     COALESCE(SUM(d.cantidad) FILTER (
       WHERE m.tipo_operacion = 'AJUSTE' AND d.cantidad > 0
@@ -157,7 +159,7 @@ WITH base_mensual AS (
   FROM inventario.inv_movimiento m
   JOIN inventario.inv_detalles_movimiento d ON d.id_movimiento = m.id_movimiento
   WHERE m.estado = 'COMPLETADO'
-  GROUP BY date_trunc('month', m.fecha_registro)::date
+  GROUP BY date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date
 )
 SELECT
   mes,
@@ -171,7 +173,7 @@ ORDER BY mes;
 -- 8) Resumen mensual de movimientos por tipo, estado, bodega y tema (para gráficos y filtros en Power BI).
 CREATE OR REPLACE VIEW inventario.v_kpi_movimientos_mensuales AS
 SELECT
-  date_trunc('month', m.fecha_registro)::date AS mes,
+  date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date AS mes,
   m.tipo_operacion,
   m.estado,
   b.id_bodega,
@@ -186,7 +188,7 @@ JOIN inventario.inv_bodegas b             ON b.id_bodega = d.id_bodega
 JOIN inventario.inv_producto p            ON p.id_producto = d.id_producto
 JOIN inventario.inv_temas t               ON t.id_tema = p.id_tema
 GROUP BY
-  date_trunc('month', m.fecha_registro)::date,
+  date_trunc('month', m.fecha_registro AT TIME ZONE 'America/Santiago')::date,
   m.tipo_operacion,
   m.estado,
   b.id_bodega,
