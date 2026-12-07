@@ -12,6 +12,7 @@ import { MovimientosService } from './movimientos.service.js';
 import { MovimientoRepository } from './repositories/movimiento.repository.js';
 import { PostventaRepository } from './repositories/postventa.repository.js';
 import { DevolucionesController } from './devoluciones.controller.js';
+import { ComprasRepository } from './repositories/compras.repository.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { DevolucionesController } from './devoluciones.controller.js';
     MovimientosService,
     ReservaStrategy,
     PostventaRepository,
+    ComprasRepository,
   ],
   exports: [MovimientoRepository],
 })
