@@ -20,8 +20,8 @@ El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock 
 ```
 Backend/
 ├─ db/
-│  ├─ ddl/        tablas, triggers y cambios del Sprint 3 (03 a 08) y vistas de Kpi (11)  (schema inventario)
-│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes, medidas e historial de movimientos (07)
+│  ├─ ddl/        tablas, triggers y cambios del Sprint 3 (03 a 10)  (schema inventario)
+│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes y medidas estimadas
 │  ├─ local/      crea el schema en el Postgres de Docker
 │  └─ test/       validar_ddl.sql (prueba restricciones y triggers, termina en ROLLBACK)
 ├─ src/
@@ -58,7 +58,7 @@ docker compose up -d
 La primera vez, Docker crea la base `si2_local` y el schema `inventario`. Después hay que cargar las tablas y los datos con los scripts del repo, en este orden:
 
 ```bash
-docker exec inventario-postgres psql -U inventario -d si2_local -v ON_ERROR_STOP=1 -f /db/local/00_schema.sql -f /db/local/01_postventa_prueba.sql -f /db/ddl/01_tablas.sql -f /db/ddl/02_triggers.sql -f /db/ddl/03_imagen_producto.sql -f /db/ddl/04_empleado_nullable.sql -f /db/ddl/05_reserva_unica.sql -f /db/ddl/06_medidas_producto.sql -f /db/ddl/07_despacho_varchar.sql -f /db/ddl/08_fk_empleado.sql -f /db/ddl/09_devolucion.sql -f /db/dml/01_temas.sql -f /db/dml/02_bodegas.sql -f /db/dml/03_productos.sql -f /db/dml/04_stock_inicial.sql -f /db/dml/05_imagenes_productos.sql -f /db/dml/06_medidas_productos.sql -f /db/dml/07_historial_movimientos.sql -f /db/ddl/11_vistas_kpi.sql
+docker exec inventario-postgres psql -U inventario -d si2_local -v ON_ERROR_STOP=1 -f /db/local/00_schema.sql -f /db/local/01_postventa_prueba.sql -f /db/local/02_compras_prueba.sql -f /db/ddl/01_tablas.sql -f /db/ddl/02_triggers.sql -f /db/ddl/03_imagen_producto.sql -f /db/ddl/04_empleado_nullable.sql -f /db/ddl/05_reserva_unica.sql -f /db/ddl/06_medidas_producto.sql -f /db/ddl/07_despacho_varchar.sql -f /db/ddl/08_fk_empleado.sql -f /db/ddl/09_devolucion.sql -f /db/ddl/10_fk_compras.sql -f /db/dml/01_temas.sql -f /db/dml/02_bodegas.sql -f /db/dml/03_productos.sql -f /db/dml/04_stock_inicial.sql -f /db/dml/05_imagenes_productos.sql -f /db/dml/06_medidas_productos.sql
 ```
 
 Opcional: `-f /db/test/validar_ddl.sql` revisa las restricciones y los triggers sin dejar datos.
@@ -140,7 +140,7 @@ En la columna Acceso: **Todos** son los tres roles, **Jefe y Op.** son `JEFE_BOD
 | `POST` | `/movimientos/liberacion` | API key | Libera la reserva de un pedido cancelado: devuelve el stock a las mismas bodegas y anula la reserva. Idempotente; 409 si ya se despachó |
 | `GET` | `/reservas?id_pedido=` | API key | La reserva de un pedido: estado y, por línea, producto, bodega, ubicación y cantidad. Para el picking de Logística; 404 si el pedido no tiene reserva |
 | `POST` | `/movimientos/despacho` | API key | Logística confirma una guía: `EGRESO` de lo recolectado y `LIBERACION` de lo que faltó, y la reserva queda `COMPLETADO`. `lineas` trae todos los productos de la reserva (0 si no se recolectó). Idempotente por `id_despacho` |
-| `POST` | `/movimientos/recepcion` | API key | Logística recibe una OC: `INGRESO` de lo neto (recibido menos dañado) en cada bodega. Idempotente por `id_oc` + `nro_guia_proveedor`; la misma guía con otros datos da 409 |
+| `POST` | `/movimientos/recepcion` | API key | Logística recibe una OC: valida la OC en `compras` (existencia, proveedor, estado `EMITIDA`/`CON_PROBLEMAS` y productos) y registra `INGRESO` de lo neto en cada bodega. Idempotente por `id_oc` + `nro_guia_proveedor`; la misma guía con otros datos da 409 |
 
 En despacho y recepción, `id_empleado` va en el body (Logística no usa el JWT de RRHH) y debe existir en `rrhh.empleado`: si no, responde 400.
 
@@ -173,9 +173,8 @@ Los errores responden con el código HTTP real y un formato común:
 | Campos faltantes, de tipo incorrecto o no permitidos; cantidad 0 o negativa; empleado que no existe en RRHH | 400 |
 | Falta el token o la API key, o no es válido (firma, vencimiento, sin `exp` o `employeeId`, rol que no es del módulo) | 401 |
 | El rol del token no tiene permiso para el endpoint | 403 |
-| Tema, producto, bodega o reserva inexistente (o producto inactivo) | 404 |
-| SKU repetido; stock insuficiente; reserva ya despachada o anulada; guía ya usada con otros datos | 409 |
-
+| Tema, producto, bodega, reserva u OC inexistente (o producto inactivo) | 404 |
+| SKU repetido; stock insuficiente; reserva ya despachada o anulada; guía ya usada con otros datos; proveedor, estado o producto inválido para la OC | 409 |
 ## Modelo de datos
 
 Todas las tablas van en el schema `inventario`:

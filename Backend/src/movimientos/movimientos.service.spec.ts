@@ -10,6 +10,7 @@ import { InvMovimiento } from './entities/inv-movimiento.entity.js';
 import { MovimientoRepository } from './repositories/movimiento.repository.js';
 import { ReservaStrategy } from './strategies/reserva.strategy.js';
 import { PostventaRepository } from './repositories/postventa.repository.js';
+import { ComprasRepository } from './repositories/compras.repository.js';
 
 const dto = { id_producto: 5, id_bodega: 2, cantidad: 50 };
 const idEmpleado = 1;
@@ -41,6 +42,7 @@ function crearServicio(
     movimientoRepo as unknown as MovimientoRepository,
     {} as ReservaStrategy,
     {} as PostventaRepository,
+    {} as ComprasRepository,
   );
   return { service, stockRepo, movimientoRepo };
 }
@@ -197,6 +199,7 @@ describe('MovimientosService.registrarReserva', () => {
       movimientoRepo as unknown as MovimientoRepository,
       reservaStrategy as unknown as ReservaStrategy,
       {} as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, dataSource, movimientoRepo, reservaStrategy };
   }
@@ -333,6 +336,7 @@ describe('MovimientosService.liberarReserva', () => {
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       {} as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, stockRepo, movimientoRepo };
   }
@@ -437,6 +441,7 @@ describe('MovimientosService.obtenerReservaPorPedido', () => {
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       {} as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, movimientoRepo };
   }
@@ -532,6 +537,7 @@ describe('MovimientosService.registrarDespacho', () => {
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       {} as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, stockRepo, movimientoRepo };
   }
@@ -648,9 +654,17 @@ describe('MovimientosService.registrarRecepcion', () => {
     ],
   };
 
+  const ocValida = {
+    id_oc: 55,
+    id_proveedor: 3,
+    estado: 'EMITIDA',
+    productos: [1, 2],
+  };
+
   function crearServicioRecepcion(
     opciones: {
       previa?: object | null;
+      ordenCompra?: object | null;
       productos?: object[];
       bodegas?: object[];
       transaccion?: () => never;
@@ -681,12 +695,20 @@ describe('MovimientosService.registrarRecepcion', () => {
       crearRecepcion: vi.fn(),
       crearDetalle: vi.fn(async (datos) => ({ id_detalle: 1, ...datos })),
     };
+    const comprasRepo = {
+      findOrdenCompraPorId: vi
+        .fn()
+        .mockResolvedValue(
+          'ordenCompra' in opciones ? opciones.ordenCompra : ocValida,
+        ),
+    };
     const service = new MovimientosService(
       dataSource,
       stockRepo as unknown as StockRepository,
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       {} as PostventaRepository,
+      comprasRepo as unknown as ComprasRepository,
     );
     return { service, stockRepo, movimientoRepo };
   }
@@ -796,6 +818,49 @@ describe('MovimientosService.registrarRecepcion', () => {
       ingreso: previa.ingreso,
     });
   });
+
+  it('permite recibir una OC en estado CON_PROBLEMAS', async () => {
+    const { service, stockRepo } = crearServicioRecepcion({
+      ordenCompra: { ...ocValida, estado: 'CON_PROBLEMAS' },
+    });
+
+    const res = await service.registrarRecepcion(recepcionDto);
+
+    expect(res.id_oc).toBe(55);
+    expect(stockRepo.sumarDisponible).toHaveBeenCalledTimes(2);
+  });
+
+  it('responde 404 si la OC no existe en Compras y no crea nada', async () => {
+    const { service, movimientoRepo } = crearServicioRecepcion({
+      ordenCompra: null,
+    });
+
+    await expect(service.registrarRecepcion(recepcionDto)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(movimientoRepo.crearCabecera).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'el proveedor no coincide con el de la OC',
+      { ...ocValida, id_proveedor: 9 },
+    ],
+    ['la OC está en BORRADOR', { ...ocValida, estado: 'BORRADOR' }],
+    ['la OC está COMPLETADA', { ...ocValida, estado: 'COMPLETADA' }],
+    ['la OC está CANCELADA', { ...ocValida, estado: 'CANCELADA' }],
+    ['un producto no pertenece a la OC', { ...ocValida, productos: [1] }],
+  ])('responde 409 si %s y no crea nada', async (_caso, ordenCompra) => {
+    const { service, movimientoRepo, stockRepo } = crearServicioRecepcion({
+      ordenCompra,
+    });
+
+    await expect(service.registrarRecepcion(recepcionDto)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(movimientoRepo.crearCabecera).not.toHaveBeenCalled();
+    expect(stockRepo.sumarDisponible).not.toHaveBeenCalled();
+  });
 });
 
 describe('MovimientosService.obtenerDevolucionPorId', () => {
@@ -826,6 +891,7 @@ describe('MovimientosService.obtenerDevolucionPorId', () => {
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       postventaRepo as unknown as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, movimientoRepo, postventaRepo };
   }
@@ -932,6 +998,7 @@ describe('MovimientosService.registrarDevolucion', () => {
       movimientoRepo as unknown as MovimientoRepository,
       {} as ReservaStrategy,
       postventaRepo as unknown as PostventaRepository,
+      {} as ComprasRepository,
     );
     return { service, stockRepo, movimientoRepo };
   }

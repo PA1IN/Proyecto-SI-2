@@ -96,7 +96,7 @@ BEGIN
     VALUES (1, 'INGRESO', 'COMPLETADO') RETURNING id_movimiento INTO m2;
   INSERT INTO inventario.inv_despachos_operario (id_movimiento, id_despacho) VALUES (e1, 500);
   INSERT INTO inventario.inv_recepciones_compra (id_movimiento, id_proveedor, id_oc, nro_guia_proveedor)
-    VALUES (m, 1, 10, 'G-1');
+    VALUES (m, 1, 1, 'G-1');
 
   ok := false;
   BEGIN
@@ -113,13 +113,13 @@ BEGIN
   ok := false;
   BEGIN
     INSERT INTO inventario.inv_recepciones_compra (id_movimiento, id_proveedor, id_oc, nro_guia_proveedor)
-      VALUES (m2, 1, 10, 'G-1');
+      VALUES (m2, 1, 1, 'G-1');
   EXCEPTION WHEN unique_violation THEN ok := true; END;
   ASSERT ok, 'Se permitió registrar dos veces la misma guía de una OC';
 
   -- Caso permitido: la misma OC llega en una segunda entrega con otra guía.
   INSERT INTO inventario.inv_recepciones_compra (id_movimiento, id_proveedor, id_oc, nro_guia_proveedor)
-    VALUES (m2, 1, 10, 'G-2');
+    VALUES (m2, 1, 1, 'G-2');
 
   -- Devoluciones (DDL 09): id_devolucion obligatorio y único para tipo DEVOLUCION.
   ok := false;
@@ -144,7 +144,26 @@ BEGIN
   INSERT INTO inventario.inv_movimiento (id_empleado, id_devolucion, tipo_operacion, estado)
     VALUES (1, 700, 'AJUSTE', 'COMPLETADO');
 
-  RAISE NOTICE 'Validación del DDL: OK (15 rechazos esperados y 6 casos permitidos)';
+
+    -- FKs hacia Compras (DDL 10): rechaza OC o proveedor inexistente si existe el schema compras.
+  IF to_regclass('compras.compras_oc') IS NOT NULL THEN
+    ok := false;
+    BEGIN
+      INSERT INTO inventario.inv_recepciones_compra (id_movimiento, id_proveedor, id_oc, nro_guia_proveedor)
+        VALUES (e1, 1, 99999, 'G-NO-OC');
+    EXCEPTION WHEN foreign_key_violation THEN ok := true; END;
+    ASSERT ok, 'Se permitió una recepción con id_oc inexistente';
+
+    ok := false;
+    BEGIN
+      INSERT INTO inventario.inv_recepciones_compra (id_movimiento, id_proveedor, id_oc, nro_guia_proveedor)
+        VALUES (e1, 99999, 1, 'G-NO-PROV');
+    EXCEPTION WHEN foreign_key_violation THEN ok := true; END;
+    ASSERT ok, 'Se permitió una recepción con id_proveedor inexistente';
+  END IF;
+
+  RAISE NOTICE 'Validación del DDL: OK (17 rechazos esperados y 6 casos permitidos)';
+
 END;
 $$;
 
