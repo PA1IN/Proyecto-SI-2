@@ -20,8 +20,8 @@ El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock 
 ```
 Backend/
 ├─ db/
-│  ├─ ddl/        tablas, triggers y cambios del Sprint 3 (03 a 10)  (schema inventario)
-│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes y medidas estimadas
+│  ├─ ddl/        tablas, triggers y cambios del Sprint 3 (03 a 10) y vistas de KPIs (11) (schema inventario)
+│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes y medidas e historial de movimientos (07)
 │  ├─ local/      crea el schema en el Postgres de Docker
 │  └─ test/       validar_ddl.sql (prueba restricciones y triggers, termina en ROLLBACK)
 ├─ src/
