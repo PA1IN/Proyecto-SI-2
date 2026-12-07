@@ -127,7 +127,7 @@ En la columna Acceso: **Todos** son los tres roles, **Jefe y Op.** son `JEFE_BOD
 | `POST` | `/productos` | Jefe | Crea un producto |
 | `PATCH` | `/productos/:id` | Jefe | Edita un producto |
 | `DELETE` | `/productos/:id` | Jefe | Da de baja un producto (`activo = false`) |
-| `GET` | `/bodegas` | Todos | Lista las bodegas |
+| `GET` | `/bodegas` | Público | Lista las bodegas (Logística la usa para elegir la bodega de cada recepción) |
 | `POST` | `/bodegas` | Jefe | Crea una bodega |
 | `PATCH` | `/bodegas/:id` | Jefe | Edita una bodega |
 | `GET` | `/stock` | Todos | Resumen por producto: disponible, reservado y mínimo (sumados entre bodegas), y cuántas bodegas están bajo su mínimo |
