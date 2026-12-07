@@ -12,6 +12,7 @@ DO $$
 DECLARE
   v_empleados    int[];
   v_emp          int;
+  v_pedido       int;
   v_prod         int;
   v_bod          int;
   v_cant         int;
@@ -156,15 +157,17 @@ BEGIN
   END LOOP;
 
   -- 5) 10 DEVOLUCION (id_devolucion 990001..990010): 7 aptas y 3 no aptas (con AJUSTE negativo) = 13 movimientos.
-  --    Cada devolución toma el producto, la bodega y una cantidad <= a la del EGRESO de su mismo pedido.
+  --    Se toman pedidos repartidos entre octubre, noviembre y diciembre (900008..900035),
+  --    calzando producto, bodega y cantidad <= a la del EGRESO de su mismo pedido.
   FOR i IN 1..10 LOOP
-    v_emp := v_empleados[1 + ((i + 1) % array_length(v_empleados, 1))];
+    v_emp    := v_empleados[1 + ((i + 1) % array_length(v_empleados, 1))];
+    v_pedido := 900000 + i * 3 + 5;
 
     SELECT d.id_producto, d.id_bodega, d.cantidad, m.fecha_registro
       INTO v_prod, v_bod, v_cant_egreso, v_fecha_egreso
       FROM inventario.inv_movimiento m
       JOIN inventario.inv_detalles_movimiento d ON d.id_movimiento = m.id_movimiento
-      WHERE m.id_pedido = 900000 + i
+      WHERE m.id_pedido = v_pedido
         AND m.tipo_operacion = 'EGRESO'
       ORDER BY d.id_detalle
       LIMIT 1;
@@ -175,16 +178,16 @@ BEGIN
     v_fecha := LEAST(v_fecha_egreso + interval '4 days', timestamptz '2026-12-06 18:00:00-03');
 
     INSERT INTO inventario.inv_movimiento (id_empleado, id_pedido, id_devolucion, fecha_registro, tipo_operacion, estado)
-      VALUES (v_emp, 900000 + i, 990000 + i, v_fecha, 'DEVOLUCION', 'COMPLETADO')
+      VALUES (v_emp, v_pedido, 990000 + i, v_fecha, 'DEVOLUCION', 'COMPLETADO')
       RETURNING id_movimiento INTO v_mov;
 
     INSERT INTO inventario.inv_detalles_movimiento (id_movimiento, id_producto, id_bodega, cantidad)
       VALUES (v_mov, v_prod, v_bod, v_cant);
 
-    IF i <= 3 THEN
-      -- Producto recibido no apto: se registra AJUSTE negativo con el mismo id_devolucion (neto = 0)
+    IF i IN (2, 6, 9) THEN
+      -- Producto recibido no apto (1 por mes): se registra AJUSTE negativo con el mismo id_devolucion (neto = 0)
       INSERT INTO inventario.inv_movimiento (id_empleado, id_pedido, id_devolucion, fecha_registro, tipo_operacion, estado)
-        VALUES (v_emp, 900000 + i, 990000 + i, v_fecha + interval '10 minutes', 'AJUSTE', 'COMPLETADO')
+        VALUES (v_emp, v_pedido, 990000 + i, v_fecha + interval '10 minutes', 'AJUSTE', 'COMPLETADO')
         RETURNING id_movimiento INTO v_mov;
 
       INSERT INTO inventario.inv_detalles_movimiento (id_movimiento, id_producto, id_bodega, cantidad)
