@@ -197,7 +197,8 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 
 | Acción | Endpoint (referencial) | Jefe | Operador | Consulta |
 | --- | --- | --- | --- | --- |
-| Ver productos, temas y bodegas | `GET /productos`, `/productos/temas`, `/bodegas` | Sí | Sí | Sí |
+| Ver productos y temas | `GET /productos`, `/productos/temas` | Sí | Sí | Sí |
+| Ver bodegas | `GET /bodegas` (público) | Sí | Sí | Sí |
 | Ver stock | `GET /stock`, `/stock/:idProducto` | Sí | Sí | Sí |
 | Ver historial de movimientos | `GET /movimientos` | Sí | Sí | No |
 | Crear o editar producto, baja lógica | `POST/PATCH/DELETE /productos` | Sí | No | No |
@@ -208,7 +209,7 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 | Ver KPIs y alertas | `GET /reportes`, `/alertas` (no existen aún) | Sí | No | Sí |
 
 - **Los guards aplican esta tabla** (S3.2, PR #23): `JwtAuthGuard` y `RolesGuard` con `@Roles`, `@Public` y `@CurrentUser` en `src/auth/`.
-  - Son públicos `GET /health`, `/productos/catalogo` y `/productos/:id` (los usa e-Commerce).
+  - Son públicos `GET /health`, `/productos/catalogo` y `/productos/:id` (los usa e-Commerce), y `GET /bodegas` (lo usa Logística para elegir la bodega de cada recepción; llega con su API key, que el guard de JWT rechazaba).
   - El empleado sale del token: `id_empleado` ya no va en el body de ingreso ni de ajuste.
   - El token debe traer `exp` y `employeeId` (sin respaldo a `sub`); si no, 401.
 - **Token de prueba:** `POST /auth/dev-token` emite un JWT con el rol y el empleado que se pidan, para el login del front mientras no esté el de RRHH (S3.7). Solo funciona con `AUTH_DEV_TOKENS=true` (por defecto da 403). Firma con `JWT_SECRET`, así que **nunca activarlo con el secreto real de RRHH**: cualquiera podría firmar tokens válidos para todo el ERP.

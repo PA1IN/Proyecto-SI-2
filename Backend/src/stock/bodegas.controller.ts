@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../auth/auth.decorators.js';
+import { Public, Roles } from '../auth/auth.decorators.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { ROLES } from '../auth/roles.constants.js';
 import { RolesGuard } from '../auth/roles.guard.js';
@@ -24,8 +24,9 @@ import { ActualizarBodegaDto } from './dto/actualizar-bodega.dto.js';
 export class BodegasController {
   constructor(private readonly stockService: StockService) {}
 
+  // Público: Logística arma con esta lista el selector de bodega de la recepción (manda API key, no JWT).
+  @Public()
   @Get()
-  @Roles(ROLES.JEFE_BODEGA, ROLES.OPERADOR_BODEGA, ROLES.CONSULTA_BODEGA)
   async obtenerBodegas() {
     return this.stockService.obtenerBodegas();
   }
