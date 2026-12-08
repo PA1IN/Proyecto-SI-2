@@ -66,12 +66,25 @@ Contexto y reglas de trabajo para retomar el proyecto en cualquier sesión. Resp
 ## Stack
 
 - **Backend:** `Backend/`, con NestJS 12 (ESM, `"type": "module"`, imports con extensión `.js`), TypeScript 6, TypeORM 1.1 + `pg`, vitest + supertest y oxlint + prettier.
-- **Frontend:** React 19 + Vite (puerto 5173) en `Frontend/` (antes estaba en `Frontend/modulo-inventario/`). Ya está en `main`.
-  - Páginas: listado de productos con stock, detalle, crear producto, ingreso de stock y bodegas.
-  - Proxy de Vite hacia `http://localhost:3000`. Con `VITE_USE_MOCK=false` usa el backend real.
+- **Frontend:** React 19 + Vite (puerto 5173 en dev, 5175 en Docker) en `Frontend/` (antes estaba en `Frontend/modulo-inventario/`). Ya está en `main`.
+  - Páginas (rediseño de `frontend2`, adaptado al JWT en `frontend2-auth`): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa.
+  - El rol sale del token (`GET /auth/me`); Consulta no pide el historial. Sin modo de datos simulados.
+  - Proxy de Vite hacia `http://localhost:3000` en desarrollo; nginx con `API_UPSTREAM` en Docker.
 - **BD:** PostgreSQL en un proyecto nuevo de Neon (servicio en la nube), base `si2_22026`.
 - **Comunicación entre módulos:** HTTP/REST.
-- **Docker (acordado entre los grupos el 16-11-2026):** cada backend se entrega como imagen. `Backend/Dockerfile` (Node 24 alpine, en dos etapas, usuario `node` y healthcheck a `/api/v1/health`) solo trae la API; la BD sigue en Neon y el `.env` se monta al correr (`-v "${PWD}/.env:/app/.env:ro"`). No usar `--env-file`: no quita las comillas, y la contraseña de Neon las necesita por contener `#`. El `.dockerignore` deja fuera el `.env`.
+- **Docker (acordado entre los grupos el 16-11-2026, ampliado el 08-12-2026):**
+  - **Backend (`Backend/Dockerfile`):** Node 24 alpine en dos etapas, usuario `node` y healthcheck a `/api/v1/health`. Solo trae la API; la BD sigue en Neon y el `.env` se monta al correr (`-v "${PWD}/.env:/app/.env:ro"`). No usar `--env-file`: no quita las comillas, y la contraseña de Neon las necesita por contener `#`. El `.dockerignore` deja fuera el `.env`.
+  - **Frontend (`Frontend/Dockerfile`):** dos etapas (`node:24-alpine` compila `dist/` y `nginx:1.27-alpine` lo sirve en el puerto **5175**). nginx reemplaza al proxy de Vite redirigiendo `/api/` a `API_UPSTREAM` sin quitar el prefijo (`/etc/nginx/templates/default.conf.template`), evitando CORS.
+  - **Compose (`Backend/docker-compose.yml`):** mantiene `postgres` por defecto (`docker compose up -d`, con carga automática de `ddl/*` y `dml/*` en volúmenes nuevos mediante `db/local/10_cargar_scripts.sh`) y agrega `api` y `web` bajo el perfil `app`:
+    - Todo local: `docker compose --profile app up -d --build` (requiere `POSTGRES_HOST=postgres` en `.env`).
+    - API y frontend contra Neon: `docker compose --profile app up -d --build api web` (con variables de Neon y `POSTGRES_SSL=true`).
+  - **Puertos de la demo conjunta** (redes separadas; comunicación entre contenedores vía `host.docker.internal:<puerto>`):
+
+| Módulo | API | Frontend |
+| --- | --- | --- |
+| RRHH (Docker) | 3002 | 8081 |
+| Logística | 3001 | 5173 |
+| **Inventario** | **3000** | **5175** |
 
 ## Base de datos central (servidor nuevo, octubre 2026)
 
@@ -309,7 +322,7 @@ Al 16-11-2026 existen `config/`, `common/`, `health/`, `database/`, `auth/` (`Ap
 - Usar baja lógica (`activo`), no borrado físico.
 - Si dos entidades se importan mutuamente, el lado `@ManyToOne` declara el tipo como `Relation<T>`. Si no, en ESM la app compilada se cae al iniciar (`Cannot access 'X' before initialization`). Vitest no detecta este error: hay que probar con `npm run build` y arrancar la app.
 
-## Estado de ramas (al 28-11-2026)
+## Estado de ramas (al 08-12-2026)
 
 `main` tiene todo lo desarrollado. Cada tarea nueva va en una rama propia desde `main` actualizada y entra por PR.
 
@@ -330,6 +343,7 @@ Al 16-11-2026 existen `config/`, `common/`, `health/`, `database/`, `auth/` (`Ap
 | #24 | `rol-consulta-bodega` | Rol `CONSULTA` renombrado a `CONSULTA_BODEGA` |
 | #25 | `integracion-postventa` | Devoluciones de Postventa: consulta previa, recepción con `AJUSTE` si no está apta, DDL 09 (índice único y check) y tablas locales de prueba de `postventa` |
 | — | `plan-entrega-final` | Plan de los Sprints 3 y 4 para la entrega final |
+| En curso | `frontend2-auth` | Rediseño del frontend con JWT, pestaña de devoluciones/Postventa, imagen Docker del frontend (`nginx:1.27-alpine`, puerto 5175), perfil `app` en `docker-compose.yml` y carga automática de BD local (`10_cargar_scripts.sh`) |
 
 ## Plan base del backend
 
@@ -359,7 +373,7 @@ Exige: integración con los maestros canónicos, al menos 1 escenario de integra
 | S3.4 | **Despacho.** `POST /movimientos/despacho` (nombre acordado con Logística): `EGRESO` de lo recolectado y `LIBERACION` del resto en una llamada, su fila en `inv_despachos_operario`, y la reserva `COMPLETADO` | **En `main` (PR #21).** Falta probar con Logística |
 | S3.5 | **Recepción de OC.** `POST /movimientos/recepcion`: `INGRESO` con su fila en `inv_recepciones_compra`; idempotente por `id_oc` + `nro_guia_proveedor` (409 si cambian los datos) | **En `main` (PR #21).** Falta validar que `id_proveedor` sea el de la OC leyendo `compras.compras_oc` (propuesta enviada a Compras) |
 | S3.6 | **FKs a otros módulos** con `ALTER TABLE`. La de `id_empleado` → `rrhh.empleado` está creada en Neon (DDL 08, 26-11, `NOT VALID`). Siguen `id_oc` → `compras.compras_oc` e `id_proveedor` → `compras.compras_proveedor` (pedidas por Compras; antes, consulta previa de huérfanos) y `id_devolucion` → `postventa.devolucion` cuando Postventa cierre su esquema | Compras y Postventa |
-| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
+| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas e imagen en `frontend2-auth`.** Falta el login real. Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
 | S3.8 | **Devoluciones con Postventa.** Consulta previa y recepción (apto o no apto) | **En `main` (PR #25).** Faltan: revisar sus columnas en Neon, ejecutar el DDL 09 (con `pg_dump` y las consultas de verificación), confirmar el estado del reclamo que habilita la recepción, y README al día |
 | S3.9 | **Probar cada integración en Neon con su grupo** y guardar evidencia (request, respuesta, capturas de `inv_movimiento` y del stock): reserva y liberación (e-Commerce), `GET /reservas`, despacho y recepción (Logística) y devolución (Postventa). Antes, entregar las API keys por un canal privado | Agenda con cada grupo. Alimenta S4.5 y S4.6 |
 

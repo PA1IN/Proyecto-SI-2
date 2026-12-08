@@ -11,24 +11,24 @@ El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock 
 | Parte | Tecnología | Carpeta |
 | --- | --- | --- |
 | Backend | NestJS 12 (ESM), TypeScript 6, TypeORM + `pg`, Swagger | [`Backend/`](Backend/) |
-| Frontend | React 19 + Vite + React Router | [`Frontend/`](Frontend/) |
+| Frontend | React 19 + Vite + React Router (servido con nginx en Docker) | [`Frontend/`](Frontend/) |
 | Base de datos | PostgreSQL 17: Neon (compartida entre grupos) o Docker local | [`Backend/db/`](Backend/db/) |
 | Calidad | vitest + supertest, oxlint, prettier | |
 
 ## Estructura
 
-```
+```text
 Backend/
 ├─ db/
-│  ├─ ddl/        tablas, triggers y cambios del Sprint 3 (03 a 10) y vistas de KPIs (11) (schema inventario)
-│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes y medidas e historial de movimientos (07)
-│  ├─ local/      crea el schema en el Postgres de Docker
+│  ├─ ddl/        tablas, triggers, cambios del Sprint 3 (03 a 10) y vistas de KPIs (11) (schema inventario)
+│  ├─ dml/        temas, bodegas, 120 productos, stock inicial, imágenes, medidas e historial de movimientos (07)
+│  ├─ local/      crea el schema, tablas de prueba y carga automática de scripts en el Postgres de Docker
 │  └─ test/       validar_ddl.sql (prueba restricciones y triggers, termina en ROLLBACK)
 ├─ src/
 │  ├─ auth/         JWT de RRHH, roles y API key de los módulos que nos llaman
 │  ├─ catalogo/     productos y temas
 │  ├─ stock/        bodegas y stock por bodega
-│  ├─ movimientos/  ingresos, ajustes, historial, reservas, despachos y recepciones
+│  ├─ movimientos/  ingresos, ajustes, historial, reservas, despachos, recepciones y devoluciones
 │  ├─ health/       estado del servicio
 │  ├─ common/       filtro global de errores
 │  ├─ config/       validación de variables de entorno
@@ -37,13 +37,15 @@ Backend/
 ├─ Dockerfile     imagen de la API (sección 2b)
 └─ docker-compose.yml
 Frontend/
-└─ src/           páginas: Productos, DetalleProducto, CrearProducto, IngresoStock, Bodegas
+├─ nginx/         plantilla de configuración nginx (proxy `/api/` hacia la API)
+├─ src/           páginas: Panel, Catálogo, FichaProducto, Movimientos, Bodegas y Postventa/Devoluciones
+└─ Dockerfile     imagen del frontend (`nginx:1.27-alpine`, puerto 5175)
 ```
 
 ## Requisitos
 
 - Node.js 20 o superior.
-- Docker Desktop, para la base de datos local.
+- Docker Desktop, para la base de datos local o para levantar el módulo completo con Docker.
 
 ## Cómo levantarlo
 
@@ -55,13 +57,16 @@ Desde `Backend/`:
 docker compose up -d
 ```
 
-La primera vez, Docker crea la base `si2_local` y el schema `inventario`. Después hay que cargar las tablas y los datos con los scripts del repo, en este orden:
+Al crear el volumen por primera vez, Docker crea la base `si2_local`, el schema `inventario`, las tablas locales de prueba (`postventa` y `compras`) y **ejecuta automáticamente todos los scripts** de `ddl/` (01 a 11) y `dml/` (01 a 07) mediante `db/local/10_cargar_scripts.sh`.
+
+- Para reiniciar y recargar desde cero en local: `docker compose down -v && docker compose up -d` (borra únicamente el volumen de Docker local).
+- Si ya tenías un volumen creado antes de este cambio o necesitas ejecutar los scripts manualmente en orden:
 
 ```bash
-docker exec inventario-postgres psql -U inventario -d si2_local -v ON_ERROR_STOP=1 -f /db/local/00_schema.sql -f /db/local/01_postventa_prueba.sql -f /db/local/02_compras_prueba.sql -f /db/ddl/01_tablas.sql -f /db/ddl/02_triggers.sql -f /db/ddl/03_imagen_producto.sql -f /db/ddl/04_empleado_nullable.sql -f /db/ddl/05_reserva_unica.sql -f /db/ddl/06_medidas_producto.sql -f /db/ddl/07_despacho_varchar.sql -f /db/ddl/08_fk_empleado.sql -f /db/ddl/09_devolucion.sql -f /db/ddl/10_fk_compras.sql -f /db/dml/01_temas.sql -f /db/dml/02_bodegas.sql -f /db/dml/03_productos.sql -f /db/dml/04_stock_inicial.sql -f /db/dml/05_imagenes_productos.sql -f /db/dml/06_medidas_productos.sql
+docker exec inventario-postgres psql -U inventario -d si2_local -v ON_ERROR_STOP=1 -f /db/local/00_schema.sql -f /db/local/01_postventa_prueba.sql -f /db/local/02_compras_prueba.sql -f /db/ddl/01_tablas.sql -f /db/ddl/02_triggers.sql -f /db/ddl/03_imagen_producto.sql -f /db/ddl/04_empleado_nullable.sql -f /db/ddl/05_reserva_unica.sql -f /db/ddl/06_medidas_producto.sql -f /db/ddl/07_despacho_varchar.sql -f /db/ddl/08_fk_empleado.sql -f /db/ddl/09_devolucion.sql -f /db/ddl/10_fk_compras.sql -f /db/ddl/11_vistas_kpi.sql -f /db/dml/01_temas.sql -f /db/dml/02_bodegas.sql -f /db/dml/03_productos.sql -f /db/dml/04_stock_inicial.sql -f /db/dml/05_imagenes_productos.sql -f /db/dml/06_medidas_productos.sql -f /db/dml/07_historial_movimientos.sql
 ```
 
-Opcional: `-f /db/test/validar_ddl.sql` revisa las restricciones y los triggers sin dejar datos.
+Opcional: `-f /db/test/validar_ddl.sql` revisa las restricciones y los triggers sin dejar datos. En Neon los scripts se siguen ejecutando a mano con `pg_dump` previo.
 
 ### 2. Backend
 
@@ -104,7 +109,37 @@ npm run dev
 ```
 
 - Se abre en `http://localhost:5173`. Vite redirige `/api` al backend en el puerto 3000, así que el backend debe estar corriendo.
-- `VITE_USE_MOCK=false` (en `.env`) usa el backend real. Con `true`, el front muestra datos simulados.
+- Siempre usa el backend real (ya no hay datos simulados). Pide iniciar sesión: mientras no esté el login de RRHH, usa el token de prueba, que requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local en `Backend/.env`.
+- Páginas: panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa (Jefe y Operador). El rol sale del token (`GET /auth/me`) y solo oculta botones; los permisos los aplica el backend.
+
+### 4. Todo con Docker
+
+Desde `Backend/`, el `docker-compose.yml` incluye los servicios `api` y `web` bajo el perfil `app`:
+
+| Caso | Comando | `Backend/.env` |
+| --- | --- | --- |
+| Solo BD local (como hoy) | `docker compose up -d` | `POSTGRES_HOST=localhost` |
+| Todo local (Postgres + API + Frontend) | `docker compose --profile app up -d --build` | `POSTGRES_HOST=postgres` (el nombre del servicio) |
+| API y Frontend contra Neon | `docker compose --profile app up -d --build api web` | Variables de Neon y `POSTGRES_SSL=true` |
+
+- **Frontend:** queda disponible en `http://localhost:5175` (nginx sirve el build estático y redirige `/api/` hacia la API; no requiere CORS).
+- **API y Swagger:** siguen en `http://localhost:3000/api/v1` y `http://localhost:3000/api/docs`.
+- **Login de prueba:** requiere un `JWT_SECRET` local de 16 caracteres o más y `AUTH_DEV_TOKENS=true` en `Backend/.env`.
+- Para detener los contenedores: `docker compose --profile app down`.
+
+### 5. Demo conjunta
+
+Cuando se levantan todos los módulos del ERP en un mismo equipo, cada grupo corre su propio compose en redes separadas:
+
+| Módulo | API | Frontend |
+| --- | --- | --- |
+| RRHH (Docker) | 3002 | 8081 |
+| Logística | 3001 | 5173 |
+| **Inventario** | **3000** | **5175** |
+
+- **Puerto 5175:** evita chocar con el 5173 de Logística y coincide con el destino configurado en el portal de RRHH (`http://localhost:5175`).
+- **Llamadas entre módulos:** desde otros contenedores Docker se llama a nuestra API en `http://host.docker.internal:3000/api/v1` (en Linux agregar `extra_hosts: ['host.docker.internal:host-gateway']`); desde fuera de Docker, a `http://localhost:3000/api/v1`, enviando la API key correspondiente en `Authorization: Bearer <clave>`.
+- **Secreto JWT compartido:** RRHH e Inventario deben usar el mismo `JWT_SECRET` acordado, con `AUTH_DEV_TOKENS=false` en `Backend/.env`.
 
 ## Endpoints
 
@@ -136,6 +171,8 @@ En la columna Acceso: **Todos** son los tres roles, **Jefe y Op.** son `JEFE_BOD
 | `GET` | `/movimientos/:id` | Jefe y Op. | Un movimiento con su detalle |
 | `POST` | `/movimientos/ingreso` | Jefe y Op. | Registra un ingreso de stock |
 | `POST` | `/movimientos/ajuste` | Jefe | Registra un ajuste de stock (positivo o negativo; 409 si no alcanza) |
+| `GET` | `/devoluciones/:id` | Jefe y Op. | Consulta previa de una devolución registrada en Postventa |
+| `POST` | `/movimientos/devolucion` | Jefe y Op. | Registra la recepción de una devolución (apto reingresa a disponible; no apto suma un `AJUSTE` negativo) |
 | `POST` | `/movimientos/reserva` | API key | Reserva el stock de un pedido de e-Commerce. Todo o nada (409 si una línea no alcanza) e idempotente por `id_pedido`; un pedido cancelado da 409 |
 | `POST` | `/movimientos/liberacion` | API key | Libera la reserva de un pedido cancelado: devuelve el stock a las mismas bodegas y anula la reserva. Idempotente; 409 si ya se despachó |
 | `GET` | `/reservas?id_pedido=` | API key | La reserva de un pedido: estado y, por línea, producto, bodega, ubicación y cantidad. Para el picking de Logística; 404 si el pedido no tiene reserva |
@@ -173,8 +210,9 @@ Los errores responden con el código HTTP real y un formato común:
 | Campos faltantes, de tipo incorrecto o no permitidos; cantidad 0 o negativa; empleado que no existe en RRHH | 400 |
 | Falta el token o la API key, o no es válido (firma, vencimiento, sin `exp` o `employeeId`, rol que no es del módulo) | 401 |
 | El rol del token no tiene permiso para el endpoint | 403 |
-| Tema, producto, bodega, reserva u OC inexistente (o producto inactivo) | 404 |
-| SKU repetido; stock insuficiente; reserva ya despachada o anulada; guía ya usada con otros datos; proveedor, estado o producto inválido para la OC | 409 |
+| Tema, producto, bodega, reserva, devolución u OC inexistente (o producto inactivo) | 404 |
+| SKU repetido; stock insuficiente; reserva ya despachada o anulada; devolución ya recibida; guía ya usada con otros datos; proveedor, estado o producto inválido para la OC | 409 |
+
 ## Modelo de datos
 
 Todas las tablas van en el schema `inventario`:
@@ -207,5 +245,5 @@ npm run build
 
 ## Pendiente
 
-- **Sprint 3:** el login real con RRHH (hoy el front usa el token de prueba), las FKs hacia las tablas de los otros módulos (la de `rrhh.empleado` ya está) y las pantallas del front (imagen del producto, ajuste e historial). Las integraciones con e-Commerce y Logística ya están en la API; falta probarlas con esos equipos.
-- **Sprint 4:** 100 o más registros en una tabla crítica, KPIs y dashboard en Power BI.
+- **Sprint 3:** el login real con RRHH (hoy el front usa el token de prueba) y probar las integraciones con e-Commerce, Logística y Postventa en Neon.
+- **Sprint 4:** dashboard en Power BI sobre las vistas de KPIs (`ddl/11_vistas_kpi.sql`) e informe final.
