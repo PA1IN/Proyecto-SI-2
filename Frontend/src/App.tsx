@@ -10,6 +10,7 @@ import Catalogo from './paginas/Catalogo';
 import FichaProducto from './paginas/FichaProducto';
 import Movimientos from './paginas/Movimientos';
 import Bodegas from './paginas/Bodegas';
+import Devoluciones from './paginas/Devoluciones';
 import type { Rol, Sesion } from './tipos';
 
 const NOMBRE_ROL: Record<Rol, string> = {
@@ -64,6 +65,16 @@ function Cabecera() {
               Bodegas
             </NavLink>
           </li>
+          {puedeIngresar && (
+            <li>
+              <NavLink
+                to="/devoluciones"
+                className={({ isActive }) => (isActive ? 'nav-link-btn active' : 'nav-link-btn')}
+              >
+                Devoluciones
+              </NavLink>
+            </li>
+          )}
         </ul>
       </nav>
 
@@ -125,6 +136,7 @@ export default function App() {
                 <Route path="/productos/:id" element={<FichaProducto />} />
                 <Route path="/movimientos" element={<Movimientos />} />
                 <Route path="/bodegas" element={<Bodegas />} />
+                <Route path="/devoluciones" element={<Devoluciones />} />
                 <Route path="*" element={<Navigate to="/panel" replace />} />
               </Routes>
             </div>

@@ -81,6 +81,23 @@ export interface Movimiento {
 
 export type Rol = 'JEFE_BODEGA' | 'OPERADOR_BODEGA' | 'CONSULTA_BODEGA';
 
+// Respuesta de GET /devoluciones/:id: datos de Postventa más si ya se recibió en bodega.
+export interface ConsultaDevolucion {
+  id_devolucion: number;
+  id_pedido: number;
+  producto: { id_producto: number; sku: string | null; nombre_set: string | null } | null;
+  cantidad: number | null;
+  estado: string;
+  recibida: boolean;
+  id_movimiento: number | null;
+}
+
+// Respuesta de POST /movimientos/devolucion. El ajuste solo existe si el producto no está apto.
+export interface ResultadoDevolucion {
+  devolucion: Movimiento;
+  ajuste: Movimiento | null;
+}
+
 // Respuesta de GET /auth/me.
 export interface Sesion {
   id_empleado: number;

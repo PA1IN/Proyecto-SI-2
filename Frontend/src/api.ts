@@ -1,10 +1,12 @@
 import type {
   Bodega,
+  ConsultaDevolucion,
   Movimiento,
   PayloadBodega,
   PayloadProducto,
   Producto,
   ProductoConStock,
+  ResultadoDevolucion,
   Sesion,
   StockBodega,
   StockResumen,
@@ -139,4 +141,17 @@ export function registrarIngreso(payload: PayloadMovimiento): Promise<Movimiento
 
 export function registrarAjuste(payload: PayloadMovimiento): Promise<Movimiento> {
   return pedir<Movimiento>('/movimientos/ajuste', enviarJson('POST', payload));
+}
+
+// Devoluciones de Postventa: se leen de su schema y se reciben en una bodega (el empleado sale del token).
+export function fetchDevolucion(idDevolucion: number): Promise<ConsultaDevolucion> {
+  return pedir<ConsultaDevolucion>(`/devoluciones/${idDevolucion}`);
+}
+
+export function registrarDevolucion(payload: {
+  id_devolucion: number;
+  id_bodega: number;
+  apto: boolean;
+}): Promise<ResultadoDevolucion> {
+  return pedir<ResultadoDevolucion>('/movimientos/devolucion', enviarJson('POST', payload));
 }

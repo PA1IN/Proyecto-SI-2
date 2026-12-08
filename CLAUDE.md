@@ -67,7 +67,7 @@ Contexto y reglas de trabajo para retomar el proyecto en cualquier sesión. Resp
 
 - **Backend:** `Backend/`, con NestJS 12 (ESM, `"type": "module"`, imports con extensión `.js`), TypeScript 6, TypeORM 1.1 + `pg`, vitest + supertest y oxlint + prettier.
 - **Frontend:** React 19 + Vite (puerto 5173) en `Frontend/` (antes estaba en `Frontend/modulo-inventario/`). Ya está en `main`.
-  - Páginas (rediseño de `frontend2`, adaptado al JWT en `frontend2-auth`): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste) y bodegas.
+  - Páginas (rediseño de `frontend2`, adaptado al JWT en `frontend2-auth`): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa.
   - El rol sale del token (`GET /auth/me`); Consulta no pide el historial. Sin modo de datos simulados.
   - Proxy de Vite hacia `http://localhost:3000`.
 - **BD:** PostgreSQL en un proyecto nuevo de Neon (servicio en la nube), base `si2_22026`.
@@ -360,7 +360,7 @@ Exige: integración con los maestros canónicos, al menos 1 escenario de integra
 | S3.4 | **Despacho.** `POST /movimientos/despacho` (nombre acordado con Logística): `EGRESO` de lo recolectado y `LIBERACION` del resto en una llamada, su fila en `inv_despachos_operario`, y la reserva `COMPLETADO` | **En `main` (PR #21).** Falta probar con Logística |
 | S3.5 | **Recepción de OC.** `POST /movimientos/recepcion`: `INGRESO` con su fila en `inv_recepciones_compra`; idempotente por `id_oc` + `nro_guia_proveedor` (409 si cambian los datos) | **En `main` (PR #21).** Falta validar que `id_proveedor` sea el de la OC leyendo `compras.compras_oc` (propuesta enviada a Compras) |
 | S3.6 | **FKs a otros módulos** con `ALTER TABLE`. La de `id_empleado` → `rrhh.empleado` está creada en Neon (DDL 08, 26-11, `NOT VALID`). Siguen `id_oc` → `compras.compras_oc` e `id_proveedor` → `compras.compras_proveedor` (pedidas por Compras; antes, consulta previa de huérfanos) y `id_devolucion` → `postventa.devolucion` cuando Postventa cierre su esquema | Compras y Postventa |
-| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
+| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas e imagen en `frontend2-auth`.** Falta el login real. Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
 | S3.8 | **Devoluciones con Postventa.** Consulta previa y recepción (apto o no apto) | **En `main` (PR #25).** Faltan: revisar sus columnas en Neon, ejecutar el DDL 09 (con `pg_dump` y las consultas de verificación), confirmar el estado del reclamo que habilita la recepción, y README al día |
 | S3.9 | **Probar cada integración en Neon con su grupo** y guardar evidencia (request, respuesta, capturas de `inv_movimiento` y del stock): reserva y liberación (e-Commerce), `GET /reservas`, despacho y recepción (Logística) y devolución (Postventa). Antes, entregar las API keys por un canal privado | Agenda con cada grupo. Alimenta S4.5 y S4.6 |
 

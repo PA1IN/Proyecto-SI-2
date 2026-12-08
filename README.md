@@ -105,7 +105,7 @@ npm run dev
 
 - Se abre en `http://localhost:5173`. Vite redirige `/api` al backend en el puerto 3000, así que el backend debe estar corriendo.
 - Siempre usa el backend real (ya no hay datos simulados). Pide iniciar sesión: mientras no esté el login de RRHH, usa el token de prueba, que requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local en `Backend/.env`.
-- Páginas: panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste) y bodegas. El rol sale del token (`GET /auth/me`) y solo oculta botones; los permisos los aplica el backend.
+- Páginas: panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa (Jefe y Operador). El rol sale del token (`GET /auth/me`) y solo oculta botones; los permisos los aplica el backend.
 
 ## Endpoints
 
