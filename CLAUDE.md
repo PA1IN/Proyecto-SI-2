@@ -67,8 +67,9 @@ Contexto y reglas de trabajo para retomar el proyecto en cualquier sesión. Resp
 
 - **Backend:** `Backend/`, con NestJS 12 (ESM, `"type": "module"`, imports con extensión `.js`), TypeScript 6, TypeORM 1.1 + `pg`, vitest + supertest y oxlint + prettier.
 - **Frontend:** React 19 + Vite (puerto 5173) en `Frontend/` (antes estaba en `Frontend/modulo-inventario/`). Ya está en `main`.
-  - Páginas: listado de productos con stock, detalle, crear producto, ingreso de stock y bodegas.
-  - Proxy de Vite hacia `http://localhost:3000`. Con `VITE_USE_MOCK=false` usa el backend real.
+  - Páginas (rediseño de `frontend2`, adaptado al JWT en `frontend2-auth`): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste) y bodegas.
+  - El rol sale del token (`GET /auth/me`); Consulta no pide el historial. Sin modo de datos simulados.
+  - Proxy de Vite hacia `http://localhost:3000`.
 - **BD:** PostgreSQL en un proyecto nuevo de Neon (servicio en la nube), base `si2_22026`.
 - **Comunicación entre módulos:** HTTP/REST.
 - **Docker (acordado entre los grupos el 16-11-2026):** cada backend se entrega como imagen. `Backend/Dockerfile` (Node 24 alpine, en dos etapas, usuario `node` y healthcheck a `/api/v1/health`) solo trae la API; la BD sigue en Neon y el `.env` se monta al correr (`-v "${PWD}/.env:/app/.env:ro"`). No usar `--env-file`: no quita las comillas, y la contraseña de Neon las necesita por contener `#`. El `.dockerignore` deja fuera el `.env`.

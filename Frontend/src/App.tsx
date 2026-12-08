@@ -1,52 +1,136 @@
-import { useState } from 'react';
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
-import Productos from './Productos';
-import Bodegas from './Bodegas';
-import CrearProducto from './CrearProducto';
-import IngresoStock from './IngresoStock';
-import DetalleProducto from './DetalleProducto';
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, NavLink, Link, Navigate } from 'react-router-dom';
+import { cerrarSesion, fetchSesion, leerToken } from './api';
 import Login from './Login';
-import { USE_MOCK, cerrarSesion, leerToken } from './api';
+import { RolProvider } from './context/RolContext';
+import { useRol } from './context/useRol';
+import { ToastProvider } from './context/ToastContext';
+import Panel from './paginas/Panel';
+import Catalogo from './paginas/Catalogo';
+import FichaProducto from './paginas/FichaProducto';
+import Movimientos from './paginas/Movimientos';
+import Bodegas from './paginas/Bodegas';
+import type { Rol, Sesion } from './tipos';
 
-export default function App() {
-  const [conSesion, setConSesion] = useState(USE_MOCK || leerToken() !== null);
-  if (!conSesion) return <Login onLogin={() => setConSesion(true)} />;
+const NOMBRE_ROL: Record<Rol, string> = {
+  JEFE_BODEGA: 'Jefe de bodega',
+  OPERADOR_BODEGA: 'Operador de bodega',
+  CONSULTA_BODEGA: 'Consulta',
+};
+
+function Cabecera() {
+  const { rol, idEmpleado, puedeIngresar } = useRol();
 
   return (
-    <BrowserRouter>
-      <header className="banner">
-        <div className="contenedor-header">
-          <h1 className="logo-amarillo">
-            LesGo <span className="logo-sub">Inventario</span>
-          </h1>
-          <nav className="nav-links">
-            <NavLink to="/" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-              Productos
+    <header className="lesgo-header">
+      <div className="header-studs" aria-hidden="true" />
+
+      <Link to="/panel" className="lesgo-logo-btn" aria-label="Ir al panel de Inventario">
+        <span className="lesgo-logo-text">LesGo</span>
+        <span className="lesgo-logo-badge">INVENTARIO</span>
+      </Link>
+
+      <nav aria-label="Navegación principal">
+        <ul className="lesgo-nav-links">
+          <li>
+            <NavLink
+              to="/panel"
+              className={({ isActive }) => (isActive ? 'nav-link-btn active' : 'nav-link-btn')}
+            >
+              Panel
             </NavLink>
-            <NavLink to="/bodegas" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+          </li>
+          <li>
+            <NavLink
+              to="/productos"
+              className={({ isActive }) => (isActive ? 'nav-link-btn active' : 'nav-link-btn')}
+            >
+              Catálogo
+            </NavLink>
+          </li>
+          <li>
+            <NavLink
+              to="/movimientos"
+              className={({ isActive }) => (isActive ? 'nav-link-btn active' : 'nav-link-btn')}
+            >
+              Movimientos
+            </NavLink>
+          </li>
+          <li>
+            <NavLink
+              to="/bodegas"
+              className={({ isActive }) => (isActive ? 'nav-link-btn active' : 'nav-link-btn')}
+            >
               Bodegas
             </NavLink>
-          </nav>
-          <div className="banner-acciones">
-            <NavLink to="/stock/ingreso" className="boton boton--header">
-              + Ingreso de Stock
-            </NavLink>
-            {!USE_MOCK && (
-              <button className="boton boton--header" onClick={cerrarSesion}>
-                Cerrar sesión
-              </button>
-            )}
+          </li>
+        </ul>
+      </nav>
+
+      <div className="lesgo-header-actions">
+        <span className="rol-selector">
+          <span className="rol-selector-etiqueta">Empleado #{idEmpleado}</span>
+          <strong>{NOMBRE_ROL[rol]}</strong>
+        </span>
+
+        {puedeIngresar && (
+          <Link to="/movimientos?accion=ingreso" className="header-action-btn">
+            <span aria-hidden="true">+</span>
+            Ingreso de stock
+          </Link>
+        )}
+
+        <button type="button" className="header-action-btn" onClick={cerrarSesion}>
+          Cerrar sesión
+        </button>
+      </div>
+    </header>
+  );
+}
+
+export default function App() {
+  const [token, setToken] = useState(leerToken());
+  const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    fetchSesion()
+      .then(setSesion)
+      .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo validar la sesión'));
+  }, [token]);
+
+  if (!token) return <Login onLogin={() => setToken(leerToken())} />;
+  if (error) {
+    return (
+      <main className="pagina">
+        <p className="error" role="alert">{error}</p>
+        <button type="button" className="boton" onClick={cerrarSesion}>Volver al login</button>
+      </main>
+    );
+  }
+  if (!sesion) return <p className="pagina" role="status">Validando sesión…</p>;
+
+  return (
+    <RolProvider sesion={sesion}>
+      <ToastProvider>
+        <BrowserRouter>
+          <div className="app-wrapper">
+            <Cabecera />
+            <div className="main-content">
+              <Routes>
+                <Route path="/" element={<Navigate to="/panel" replace />} />
+                <Route path="/panel" element={<Panel />} />
+                <Route path="/productos" element={<Catalogo />} />
+                <Route path="/productos/:id" element={<FichaProducto />} />
+                <Route path="/movimientos" element={<Movimientos />} />
+                <Route path="/bodegas" element={<Bodegas />} />
+                <Route path="*" element={<Navigate to="/panel" replace />} />
+              </Routes>
+            </div>
           </div>
-        </div>
-      </header>
-      
-      <Routes>
-        <Route path="/" element={<Productos />} />
-        <Route path="/bodegas" element={<Bodegas />} />
-        <Route path="/productos/nuevo" element={<CrearProducto />} />
-        <Route path="/stock/ingreso" element={<IngresoStock />} />
-        <Route path="/productos/:id" element={<DetalleProducto />} />
-      </Routes>
-    </BrowserRouter>
+        </BrowserRouter>
+      </ToastProvider>
+    </RolProvider>
   );
 }
