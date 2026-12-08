@@ -16,6 +16,40 @@ services:
       - ./db/local:/docker-entrypoint-initdb.d:ro
       # Scripts del repo, para ejecutarlos con psql -f /db/... desde cualquier terminal.
       - ./db:/db:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U inventario -d si2_local']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ['app']
+    build: .
+    container_name: inventario-api
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./.env:/app/.env:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+  web:
+    profiles: ['app']
+    build: ../Frontend
+    container_name: inventario-web
+    ports:
+      - '5175:80'
+    environment:
+      API_UPSTREAM: http://api:3000
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:
