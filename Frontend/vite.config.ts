@@ -11,6 +11,12 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
       },
+      // Login de RRHH por el mismo origen: su CORS no acepta nuestro front.
+      '/rrhh': {
+        target: 'http://localhost:3002',
+        changeOrigin: true,
+        rewrite: (ruta) => ruta.replace(/^\/rrhh/, ''),
+      },
     },
   },
 })

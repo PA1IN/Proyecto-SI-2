@@ -14,6 +14,7 @@ RUN npm run build
 # Etapa 2: solo los archivos estáticos y nginx.
 FROM nginx:1.27-alpine
 ENV API_UPSTREAM=http://host.docker.internal:3000
+ENV RRHH_UPSTREAM=http://host.docker.internal:3002
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

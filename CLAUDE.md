@@ -227,7 +227,7 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
   - Son públicos `GET /health`, `/productos/catalogo` y `/productos/:id` (los usa e-Commerce), y `GET /bodegas` (lo usa Logística para elegir la bodega de cada recepción; llega con su API key, que el guard de JWT rechazaba).
   - El empleado sale del token: `id_empleado` ya no va en el body de ingreso ni de ajuste.
   - El token debe traer `exp` y `employeeId` (sin respaldo a `sub`); si no, 401.
-- **Token de prueba:** `POST /auth/dev-token` emite un JWT con el rol y el empleado que se pidan, para el login del front mientras no esté el de RRHH (S3.7). Solo funciona con `AUTH_DEV_TOKENS=true` (por defecto da 403). Firma con `JWT_SECRET`, así que **nunca activarlo con el secreto real de RRHH**: cualquiera podría firmar tokens válidos para todo el ERP.
+- **Token de prueba:** `POST /auth/dev-token` emite un JWT con el rol y el empleado que se pidan, como respaldo desde Swagger si RRHH no está disponible; el front ya no lo usa (09-12). Se puede borrar después de la entrega final. Solo funciona con `AUTH_DEV_TOKENS=true` (por defecto da 403). Firma con `JWT_SECRET`, así que **nunca activarlo con el secreto real de RRHH**: cualquiera podría firmar tokens válidos para todo el ERP.
 - **Sugerencia abierta:** permitir que el Operador vea las alertas de stock bajo, porque es quien repone en bodega.
 
 ### Cómo funciona el token de RRHH (repo revisado el 08-11-2026)
@@ -239,7 +239,7 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 
 **Pendiente con RRHH:**
 - **Secreto real:** si no configuran `JWT_SECRET`, su código usa un valor por defecto que está en su repo. Deben fijar uno y entregarlo por fuera del repo.
-- **Roles creados (27-11-2026):** `JEFE_BODEGA` (id 17), `OPERADOR_BODEGA` (18) y `CONSULTA_BODEGA` (19) en `rrhh.rol`. Falta asignarlos a empleados de prueba con usuario en `rrhh.usuario`. Hasta tener eso y el secreto, el front usa el login de prueba.
+- **Roles creados (27-11-2026):** `JEFE_BODEGA` (id 17), `OPERADOR_BODEGA` (18) y `CONSULTA_BODEGA` (19) en `rrhh.rol`. Asignados a los empleados 25 (Jefe), 26 (Operador) y 27 (Consulta), con usuario en `rrhh.usuario`. Falta el secreto real para Neon; en local se usa el valor por defecto del compose de RRHH.
 - **Un solo rol por token:** toman el primer rol del empleado por `id_rol`. Con roles por módulo, pedir un arreglo `roles` o un solo rol por empleado.
 - **Admin de prueba:** su usuario `admin` (`source: 'demo'`) no existe en la BD. Decidir si lo aceptamos.
 - **Revocación:** validando solo la firma, un empleado bloqueado conserva el acceso hasta que venza su token.
@@ -359,6 +359,7 @@ Pendientes del plan base:
 - **Paso 9, paginación:** `GET /movimientos` está limitado a los 100 más recientes.
 - **`/health` con `SELECT 1`:** 200 `{ status: 'ok', bd: 'ok' }`, o 503 si no hay conexión.
 - **`npm audit fix`** (sin `--force`) en su propia rama: 3 vulnerabilidades altas (`body-parser` y `multer`, vía `@nestjs/platform-express`).
+- **Mensaje claro en errores de FK:** hoy una violación de `fk_movimiento_empleado` (empleado que no existe en `rrhh.empleado`) llega a los otros módulos como un error genérico, y Logística solo mostró "Datos referenciados inválidos o restricción fallida". Conviene que el filtro global responda, por ejemplo, "El empleado 302 no existe en RRHH".
 - **Colección Postman:** se borró de `main` en el commit `0da7e73`. Se recupera con `git checkout 8d5c97a -- Backend/postman/inventario.postman_collection.json` si se necesita.
 
 **Cambios al esquema:** van primero a `db/ddl` o `db/dml`, se prueban en el Postgres local y después se ejecutan en Neon desde DBeaver (conexión sin `-pooler`, abriendo el archivo y ejecutando con Alt+X), con un `pg_dump -n inventario` previo.
@@ -379,9 +380,9 @@ Exige: integración con los maestros canónicos, al menos 1 escenario de integra
 | S3.4 | **Despacho.** `POST /movimientos/despacho` (nombre acordado con Logística): `EGRESO` de lo recolectado y `LIBERACION` del resto en una llamada, su fila en `inv_despachos_operario`, y la reserva `COMPLETADO` | **En `main` (PR #21).** Falta probar con Logística |
 | S3.5 | **Recepción de OC.** `POST /movimientos/recepcion`: `INGRESO` con su fila en `inv_recepciones_compra`; idempotente por `id_oc` + `nro_guia_proveedor` (409 si cambian los datos) | **En `main` (PR #21), con la validación de la OC (PR #27).** Falta probar con Logística |
 | S3.6 | **FKs a otros módulos** con `ALTER TABLE`. Creadas en Neon: `id_empleado` → `rrhh.empleado` (DDL 08, `NOT VALID`), e `id_oc` → `compras.compras_oc` e `id_proveedor` → `compras.compras_proveedor` (DDL 10, PR #27, validadas). Sigue `id_devolucion` → `postventa.devolucion` cuando Postventa cierre su esquema | Postventa |
-| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas, imagen y Docker del front en `main` (PR #31).** Falta el login real. Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
+| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas, imagen y Docker del front en `main` (PR #31).** Login real con RRHH (09-12, rama `pruebas-integracion-local`): formulario de correo y contraseña contra `/rrhh/auth/login` por proxy (Vite a `:3002`, nginx a `RRHH_UPSTREAM`), sin login de prueba en el front (el endpoint sigue, apagado). En local funciona con el `JWT_SECRET` por defecto del compose de RRHH y `AUTH_DEV_TOKENS=false`. Falta el secreto real de RRHH |
 | S3.8 | **Devoluciones con Postventa.** Consulta previa y recepción (apto o no apto) | **En `main` (PR #25 y pantalla en PR #31); DDL 09 ejecutado en Neon.** Faltan: confirmar el estado del reclamo que habilita la recepción y probar con Postventa |
-| S3.9 | **Probar cada integración en Neon con su grupo** y guardar evidencia (request, respuesta, capturas de `inv_movimiento` y del stock): reserva y liberación (e-Commerce), `GET /reservas`, despacho y recepción (Logística) y devolución (Postventa). Antes, entregar las API keys por un canal privado | Agenda con cada grupo. Alimenta S4.5 y S4.6 |
+| S3.9 | **Probar cada integración en Neon con su grupo** y guardar evidencia (request, respuesta, capturas de `inv_movimiento` y del stock): reserva y liberación (e-Commerce), `GET /reservas`, despacho y recepción (Logística) y devolución (Postventa). Antes, entregar las API keys por un canal privado | Agenda con cada grupo. Alimenta S4.5 y S4.6. **Prueba local del 09-12** (los 4 módulos en Docker contra Neon): recepción de la OC 14 desde Logística, que dejó el `INGRESO` 160 en Inventario; el acta de Logística falló por su FK a `test_log_rrhh_empleado`. El despacho de la OT-4098 (reserva 161, creada por Swagger simulando a e-Commerce; guía GD-54162) lo rechazó `fk_movimiento_empleado`, porque Logística envía el operador 302 de sus tablas de prueba. Ambos errores se avisaron a Logística, y el despacho se reintenta desde su Consola de Tracking |
 
 **Integración cruzada para la demo:** checkout de e-Commerce con nuestra reserva (S3.1). Lo implementado está todo en `main`; lo que falta del Sprint 3 es S3.9 (probar con los grupos), el login real (S3.7), la FK de Postventa (S3.6) y confirmar con Postventa el estado del reclamo (S3.8).
 

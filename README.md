@@ -81,7 +81,7 @@ npm run start:dev
 - El `.env.example` ya apunta al Postgres de Docker. Para usar Neon, cambiar las variables `POSTGRES_*` según los comentarios del archivo.
 - **El `.env` nunca se sube al repo**, porque contiene las credenciales de Neon y las API keys.
 - Los endpoints de integración (reserva, liberación, reservas, despacho y recepción) piden una API key por módulo, configurada en `INTEGRACION_API_KEYS=modulo:clave,modulo:clave`. Una clave se genera con `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`.
-- Los demás endpoints piden el JWT de RRHH, validado con `JWT_SECRET`. Mientras no esté el login de RRHH, el front usa un login de prueba que pide el token a `POST /api/v1/auth/dev-token`: requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local de 16 caracteres o más. Nunca activar `AUTH_DEV_TOKENS` con el secreto real de RRHH.
+- Los demás endpoints piden el JWT de RRHH, validado con `JWT_SECRET`. El front inicia sesión contra RRHH (`POST /rrhh/auth/login`, que el proxy de Vite o nginx envía a su backend en `:3002` o a `RRHH_UPSTREAM`) con el correo y la contraseña de `rrhh.usuario`; para eso `JWT_SECRET` debe ser el mismo de RRHH. Si RRHH no está disponible, `POST /api/v1/auth/dev-token` (desde Swagger) emite tokens de prueba: requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local de 16 caracteres o más. Nunca activar `AUTH_DEV_TOKENS` con el secreto real de RRHH.
 - La API queda en `http://localhost:3000/api/v1`.
 - Swagger queda en `http://localhost:3000/api/docs`, para probar los endpoints sin el front.
 
@@ -124,7 +124,7 @@ Desde `Backend/`, el `docker-compose.yml` incluye los servicios `api` y `web` ba
 
 - **Frontend:** queda disponible en `http://localhost:5175` (nginx sirve el build estático y redirige `/api/` hacia la API; no requiere CORS).
 - **API y Swagger:** siguen en `http://localhost:3000/api/v1` y `http://localhost:3000/api/docs`.
-- **Login de prueba:** requiere un `JWT_SECRET` local de 16 caracteres o más y `AUTH_DEV_TOKENS=true` en `Backend/.env`.
+- **Login:** nginx envía `/rrhh/` a `RRHH_UPSTREAM` (por defecto `http://host.docker.internal:3002`).
 - Para detener los contenedores: `docker compose --profile app down`.
 
 ### 5. Demo conjunta
@@ -153,7 +153,7 @@ En la columna Acceso: **Todos** son los tres roles, **Jefe y Op.** son `JEFE_BOD
 | Método | Ruta | Acceso | Qué hace |
 | --- | --- | --- | --- |
 | `GET` | `/health` | Público | Estado del servicio |
-| `POST` | `/auth/dev-token` | Público | Token de prueba para el login del front. Solo con `AUTH_DEV_TOKENS=true` (si no, 403) |
+| `POST` | `/auth/dev-token` | Público | Token de prueba (respaldo si RRHH no está disponible). Solo con `AUTH_DEV_TOKENS=true` (si no, 403) |
 | `GET` | `/auth/me` | Todos | El empleado y el rol del token |
 | `GET` | `/productos` | Todos | Lista los productos activos, con su tema |
 | `GET` | `/productos/temas` | Todos | Lista los temas |
