@@ -49,6 +49,8 @@ Frontend/
 
 ## Cómo levantarlo
 
+Para la demo integrada con RRHH, Logística y e-Commerce en localhost, ver [GUIA_DEMO_LOCAL.md](GUIA_DEMO_LOCAL.md).
+
 ### 1. Base de datos local (Docker)
 
 Desde `Backend/`:
