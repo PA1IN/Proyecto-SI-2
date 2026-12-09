@@ -5,11 +5,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { firmarJwtHs256 } from './jwt.util.js';
 import { ROLES } from './roles.constants.js';
 import { RolesGuard } from './roles.guard.js';
+import { RrhhService } from './rrhh.service.js';
 
 const SECRETO = 'secreto-compartido-rrhh-1234';
 
@@ -121,17 +122,33 @@ describe('JwtAuthGuard y RolesGuard', () => {
     ).toThrow(/employeeId/);
   });
 
-  it('RolesGuard permite el paso si el rol coincide y lanza 403 si no', () => {
+  it('RolesGuard permite el paso si el rol coincide y lanza 403 si no', async () => {
     const rolesReflector = {
       getAllAndOverride: () => [ROLES.JEFE_BODEGA],
     } as unknown as Reflector;
-    const rolesGuard = new RolesGuard(rolesReflector);
+    const rrhh = { verificarElegibilidad: vi.fn() };
+    const rolesGuard = new RolesGuard(
+      rolesReflector,
+      rrhh as unknown as RrhhService,
+    );
 
     const { request, context } = crearContexto();
+    request.method = 'GET';
     request.user = { id_empleado: 1, rol: ROLES.OPERADOR_BODEGA };
-    expect(() => rolesGuard.canActivate(context)).toThrow(ForbiddenException);
+    await expect(rolesGuard.canActivate(context)).rejects.toThrow(
+      ForbiddenException,
+    );
 
     request.user = { id_empleado: 1, rol: ROLES.JEFE_BODEGA };
-    expect(rolesGuard.canActivate(context)).toBe(true);
+    await expect(rolesGuard.canActivate(context)).resolves.toBe(true);
+    // Las lecturas no consultan a RRHH; las escrituras sí, con el empleado y el rol del token.
+    expect(rrhh.verificarElegibilidad).not.toHaveBeenCalled();
+
+    request.method = 'POST';
+    await expect(rolesGuard.canActivate(context)).resolves.toBe(true);
+    expect(rrhh.verificarElegibilidad).toHaveBeenCalledWith(
+      1,
+      ROLES.JEFE_BODEGA,
+    );
   });
 });

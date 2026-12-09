@@ -84,6 +84,7 @@ npm run start:dev
 - **El `.env` nunca se sube al repo**, porque contiene las credenciales de Neon y las API keys.
 - Los endpoints de integración (reserva, liberación, reservas, despacho y recepción) piden una API key por módulo, configurada en `INTEGRACION_API_KEYS=modulo:clave,modulo:clave`. Una clave se genera con `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`.
 - Los demás endpoints piden el JWT de RRHH, validado con `JWT_SECRET`. El front inicia sesión contra RRHH (`POST /rrhh/auth/login`, que el proxy de Vite o nginx envía a su backend en `:3002` o a `RRHH_UPSTREAM`) con el correo y la contraseña de `rrhh.usuario`; para eso `JWT_SECRET` debe ser el mismo de RRHH. Si RRHH no está disponible, `POST /api/v1/auth/dev-token` (desde Swagger) emite tokens de prueba: requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local de 16 caracteres o más. Nunca activar `AUTH_DEV_TOKENS` con el secreto real de RRHH.
+- En cada escritura (POST, PATCH y DELETE con JWT) se confirma con RRHH que el empleado del token sigue activo y con el rol (`RRHH_API_URL` y `RRHH_MODULE_API_KEY`). Responde 403 si RRHH no lo habilita y 503 si RRHH no responde. Sin `RRHH_API_URL` no se valida.
 - La API queda en `http://localhost:3000/api/v1`.
 - Swagger queda en `http://localhost:3000/api/docs`, para probar los endpoints sin el front.
 
