@@ -67,7 +67,7 @@ Contexto y reglas de trabajo para retomar el proyecto en cualquier sesión. Resp
 
 - **Backend:** `Backend/`, con NestJS 12 (ESM, `"type": "module"`, imports con extensión `.js`), TypeScript 6, TypeORM 1.1 + `pg`, vitest + supertest y oxlint + prettier.
 - **Frontend:** React 19 + Vite (puerto 5173 en dev, 5175 en Docker) en `Frontend/` (antes estaba en `Frontend/modulo-inventario/`). Ya está en `main`.
-  - Páginas (rediseño de `frontend2`, adaptado al JWT en `frontend2-auth`): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa.
+  - Páginas (rediseño de `frontend2` adaptado al JWT, PR #31): panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa.
   - El rol sale del token (`GET /auth/me`); Consulta no pide el historial. Sin modo de datos simulados.
   - Proxy de Vite hacia `http://localhost:3000` en desarrollo; nginx con `API_UPSTREAM` en Docker.
 - **BD:** PostgreSQL en un proyecto nuevo de Neon (servicio en la nube), base `si2_22026`.
@@ -98,7 +98,9 @@ Contexto y reglas de trabajo para retomar el proyecto en cualquier sesión. Resp
     - `db/ddl/05` (14-11): índice único de una reserva por pedido.
     - `db/ddl/06`, `db/ddl/07` y `db/dml/06` (16-11): peso y medidas (129 de 129 productos con medidas) e `id_despacho` como `varchar(50)`.
     - `db/ddl/08` (26-11): FK `fk_movimiento_empleado` de `id_empleado` a `rrhh.empleado`, con `ON DELETE RESTRICT` y `NOT VALID`, porque el movimiento 13 (un `INGRESO` de la demo del Sprint 2) tiene el empleado 999, que no existe en RRHH, y es inmutable. RRHH está avisado.
-  - Los respaldos con `pg_dump -n inventario` se guardan en el equipo de dazztyn, fuera del repo. El último confirmado es del 11-11; conviene uno nuevo antes del próximo DDL.
+    - `db/ddl/09` y `db/ddl/10` (verificados el 08-12): índice único y check de la devolución; FKs `fk_recepcion_oc` y `fk_recepcion_proveedor` hacia Compras, validadas.
+    - `db/ddl/11` y `db/dml/07` (07-12): las 8 vistas `v_kpi_*` y el historial de movimientos para los KPIs.
+  - Los respaldos con `pg_dump -n inventario` se guardan en el equipo de dazztyn, fuera del repo. El último confirmado es del 07-12 (antes del DDL 11 y el DML 07); conviene uno nuevo antes del próximo DDL.
   - Un SKU ya usado no sirve para crear otro producto en una demo (da 409).
 - **Otros schemas (visto en DBeaver el 11-11-2026):**
   - `rrhh`: ya tiene `rrhh.empleado` (PK `id_empleado serial`; el 27-10 tenía 10 empleados).
@@ -154,7 +156,7 @@ id_despacho → logistica, id_proveedor e id_oc → compras
 - **`id_empleado` en movimientos automáticos (13-11-2026):** nullable solo en `RESERVA` y `LIBERACION`, que las dispara e-Commerce sin un empleado detrás (`NULL` = lo hizo el sistema). El `CHECK chk_empleado_requerido` lo exige en los demás tipos. Script `db/ddl/04_empleado_nullable.sql`; no depende de RRHH, porque la futura FK acepta `NULL`.
 - **Una sola reserva por pedido (14-11-2026):** índice único parcial `uq_reserva_por_pedido` sobre `id_pedido` en las filas `RESERVA` (`db/ddl/05_reserva_unica.sql`). Hace idempotente la reserva aunque dos reintentos lleguen a la vez: la segunda falla en la BD y el backend devuelve la existente. Incluye las `ANULADO`: acordado con e-Commerce que un pedido cancelado no se reactiva; se crea otro con un id nuevo.
 - **`id_despacho` como texto (16-11-2026):** `varchar(50)` con `UNIQUE`, guarda el id de la guía de Logística (`GD-52341`); el `UNIQUE` hace idempotente el despacho. Script `db/ddl/07_despacho_varchar.sql`.
-- **Proveedor de la recepción:** el backend todavía **no** valida que `id_proveedor` coincida con el proveedor de la OC (no lee `compras.compras_oc`). Pendiente en S3.5.
+- **Validación de la OC en la recepción (PR #27):** el backend lee `compras.compras_oc` (solo lectura). Responde 404 si la OC no existe, y 409 si el `id_proveedor` no es el de la OC, si su estado no admite recepciones o si un producto no pertenece a la OC.
 
 ### Reglas de negocio
 
@@ -277,8 +279,8 @@ Reservar, liberar y confirmar despachos o recepciones lo invocan e-Commerce y Lo
   - **`POST /movimientos/despacho`** (rama `integracion-logistica`): con `{ id_despacho, num_seguimiento?, id_pedido, id_empleado, observaciones_picking?, lineas }`. Por producto, lo recolectado sale de las bodegas en el orden de la reserva y el resto se libera. Idempotente por `id_despacho`; la misma guía en otro pedido da 409.
   - **`POST /movimientos/recepcion`** (rama `integracion-logistica`): con `{ id_oc, id_proveedor, nro_guia_proveedor, id_empleado, id_recepcion_logistica?, fecha_recepcion?, lineas: [{ id_producto, id_bodega, cantidad }] }`, cantidad neta. Un reintento con los mismos datos devuelve la recepción ya registrada; la misma guía con otras líneas u otro proveedor da 409. Una OC puede llegar en varias guías.
   - **Les toca a ellos:** pasar `id_pedido` a `int`, agregar `id_proveedor` y `nro_guia_proveedor` a `log_recepcion`, y reemplazar sus tablas de prueba (`test_log_*`) por llamadas a nuestra API con su clave.
-- **Compras:** FKs de `id_proveedor` e `id_oc`, y cómo reciben la alerta de stock bajo (`GET /stock` ya trae `bodegas_bajo_minimo`). Sin reunión todavía.
-- **Postventa:** `GET /devoluciones/:id` y `POST /movimientos/devolucion` en `main` (PR #25). Leemos `postventa.devolucion` y `postventa.reclamo` (solo lectura; `reclamo.id_venta` se guarda como `id_pedido`). Falta revisar en Neon que sus columnas coincidan con `db/local/01_postventa_prueba.sql`, ejecutar el DDL 09 y probar con ellos.
+- **Compras:** FKs de `id_oc` e `id_proveedor` creadas en Neon (DDL 10) y validación de la OC en la recepción (PR #27). Falta definir cómo reciben la alerta de stock bajo (`GET /stock` ya trae `bodegas_bajo_minimo`).
+- **Postventa:** `GET /devoluciones/:id` y `POST /movimientos/devolucion` en `main` (PR #25), con su pantalla en el front (PR #31). Leemos `postventa.devolucion` y `postventa.reclamo` (solo lectura; `reclamo.id_venta` se guarda como `id_pedido`). El 08-12 se revisó que las columnas que leemos existen en Neon, y el DDL 09 está ejecutado. Falta probar con ellos.
 
 ## Arquitectura del backend
 
@@ -342,8 +344,12 @@ Al 16-11-2026 existen `config/`, `common/`, `health/`, `database/`, `auth/` (`Ap
 | #23 | `auth-jwt-ajustes` | S3.2 sobre el trabajo de `David-rama`: guards de JWT y roles, empleado desde el token, login de prueba en el front, `AUTH_DEV_TOKENS`, solo los 3 roles del módulo, `exp` y `employeeId` obligatorios, y FK a `rrhh.empleado` (DDL 08) |
 | #24 | `rol-consulta-bodega` | Rol `CONSULTA` renombrado a `CONSULTA_BODEGA` |
 | #25 | `integracion-postventa` | Devoluciones de Postventa: consulta previa, recepción con `AJUSTE` si no está apta, DDL 09 (índice único y check) y tablas locales de prueba de `postventa` |
-| — | `plan-entrega-final` | Plan de los Sprints 3 y 4 para la entrega final |
-| En curso | `frontend2-auth` | Rediseño del frontend con JWT, pestaña de devoluciones/Postventa, imagen Docker del frontend (`nginx:1.27-alpine`, puerto 5175), perfil `app` en `docker-compose.yml` y carga automática de BD local (`10_cargar_scripts.sh`) |
+| #26 | `plan-entrega-final` | Plan de los Sprints 3 y 4 para la entrega final |
+| #27 | `integracion-compras` | Validación de la OC en la recepción (proveedor, estado y productos) y FKs hacia Compras (DDL 10) |
+| #29 | `bodegas-publicas` | `GET /bodegas` público para la recepción de Logística |
+| #30 | `sprint4-kpis` | Historial de movimientos para los KPIs (DML 07) y 8 vistas `v_kpi_*` (DDL 11) |
+| #31 | `frontendDockerizacion` | Rediseño del frontend (`frontend2`) adaptado al JWT (`frontend2-auth`), pantalla de devoluciones, imagen Docker del frontend (nginx, puerto 5175), perfil `app` en `docker-compose.yml` y carga automática de la BD local (`10_cargar_scripts.sh`) |
+| Sin PR | `sprint4-kpis` | Commit posterior al #30 con el archivo de Power BI de KPIs y métricas |
 
 ## Plan base del backend
 
@@ -371,13 +377,13 @@ Exige: integración con los maestros canónicos, al menos 1 escenario de integra
 | S3.2 | **Autenticación y roles.** Guard de JWT (lee `employeeId` y `role`, secreto en `.env`), guard de roles con los nombres en constantes, tokens de prueba solo en desarrollo y sacar `id_empleado` del body | **En `main` (PR #23).** Roles creados en RRHH (27-11). Faltan el secreto real, asignar los roles a empleados de prueba y el login real (S3.7) |
 | S3.3 | **Credencial de servicio** para los endpoints de integración. `ApiKeyGuard` con claves por módulo en `INTEGRACION_API_KEYS`, aplicado a S3.1, S3.4, S3.5 y `GET /reservas` | **Hecho.** Claves de e-Commerce y Logística generadas; falta entregarlas por un canal privado |
 | S3.4 | **Despacho.** `POST /movimientos/despacho` (nombre acordado con Logística): `EGRESO` de lo recolectado y `LIBERACION` del resto en una llamada, su fila en `inv_despachos_operario`, y la reserva `COMPLETADO` | **En `main` (PR #21).** Falta probar con Logística |
-| S3.5 | **Recepción de OC.** `POST /movimientos/recepcion`: `INGRESO` con su fila en `inv_recepciones_compra`; idempotente por `id_oc` + `nro_guia_proveedor` (409 si cambian los datos) | **En `main` (PR #21).** Falta validar que `id_proveedor` sea el de la OC leyendo `compras.compras_oc` (propuesta enviada a Compras) |
-| S3.6 | **FKs a otros módulos** con `ALTER TABLE`. La de `id_empleado` → `rrhh.empleado` está creada en Neon (DDL 08, 26-11, `NOT VALID`). Siguen `id_oc` → `compras.compras_oc` e `id_proveedor` → `compras.compras_proveedor` (pedidas por Compras; antes, consulta previa de huérfanos) y `id_devolucion` → `postventa.devolucion` cuando Postventa cierre su esquema | Compras y Postventa |
-| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas e imagen en `frontend2-auth`.** Falta el login real. Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
-| S3.8 | **Devoluciones con Postventa.** Consulta previa y recepción (apto o no apto) | **En `main` (PR #25).** Faltan: revisar sus columnas en Neon, ejecutar el DDL 09 (con `pg_dump` y las consultas de verificación), confirmar el estado del reclamo que habilita la recepción, y README al día |
+| S3.5 | **Recepción de OC.** `POST /movimientos/recepcion`: `INGRESO` con su fila en `inv_recepciones_compra`; idempotente por `id_oc` + `nro_guia_proveedor` (409 si cambian los datos) | **En `main` (PR #21), con la validación de la OC (PR #27).** Falta probar con Logística |
+| S3.6 | **FKs a otros módulos** con `ALTER TABLE`. Creadas en Neon: `id_empleado` → `rrhh.empleado` (DDL 08, `NOT VALID`), e `id_oc` → `compras.compras_oc` e `id_proveedor` → `compras.compras_proveedor` (DDL 10, PR #27, validadas). Sigue `id_devolucion` → `postventa.devolucion` cuando Postventa cierre su esquema | Postventa |
+| S3.7 | **Front:** imagen del producto, login real con RRHH (quitar `/auth/dev-token` y el login de prueba) y pantallas de ajuste, historial y recibir devolución | **Pantallas, imagen y Docker del front en `main` (PR #31).** Falta el login real. Login: RRHH asigna los roles a empleados de prueba y entrega el `JWT_SECRET`. Probar antes con `GET /auth/me` |
+| S3.8 | **Devoluciones con Postventa.** Consulta previa y recepción (apto o no apto) | **En `main` (PR #25 y pantalla en PR #31); DDL 09 ejecutado en Neon.** Faltan: confirmar el estado del reclamo que habilita la recepción y probar con Postventa |
 | S3.9 | **Probar cada integración en Neon con su grupo** y guardar evidencia (request, respuesta, capturas de `inv_movimiento` y del stock): reserva y liberación (e-Commerce), `GET /reservas`, despacho y recepción (Logística) y devolución (Postventa). Antes, entregar las API keys por un canal privado | Agenda con cada grupo. Alimenta S4.5 y S4.6 |
 
-**Integración cruzada para la demo:** checkout de e-Commerce con nuestra reserva (S3.1). Lo implementado está todo en `main`; lo que falta del Sprint 3 es S3.9 (probar con los grupos), el login real y las pantallas del front (S3.7), las FKs de Compras (S3.6) y cerrar Postventa en Neon (S3.8).
+**Integración cruzada para la demo:** checkout de e-Commerce con nuestra reserva (S3.1). Lo implementado está todo en `main`; lo que falta del Sprint 3 es S3.9 (probar con los grupos), el login real (S3.7), la FK de Postventa (S3.6) y confirmar con Postventa el estado del reclamo (S3.8).
 
 ## Sprint 4 y entrega final: plan
 
@@ -385,9 +391,9 @@ Exige: transacción end-to-end validada, 100 o más registros en una tabla crít
 
 | # | Tarea | Depende de |
 | --- | --- | --- |
-| S4.1 | **Historial de movimientos para los KPIs.** DML con 100 o más movimientos repartidos en varios meses (los 6 tipos), `fecha_registro` en el pasado y stock coherente. En Neon es permanente (el trigger impide borrarlos): probar primero en local y respaldar con `pg_dump` | — |
-| S4.2 | **Vistas SQL de los KPIs** (`inventario.v_kpi_...`) en un DDL nuevo, una por KPI elegido | S4.1 para tener datos |
-| S4.3 | **Conectar Power BI a Neon** (SSL obligatorio), idealmente con un usuario de solo lectura sobre las vistas. Probarlo temprano | S4.2 |
+| S4.1 | **Historial de movimientos para los KPIs.** DML con 100 o más movimientos repartidos en varios meses (los 6 tipos), `fecha_registro` en el pasado y stock coherente. En Neon es permanente (el trigger impide borrarlos): probar primero en local y respaldar con `pg_dump` | **Hecho:** DML 07 (PR #30), ejecutado en Neon el 07-12 |
+| S4.2 | **Vistas SQL de los KPIs** (`inventario.v_kpi_...`) en un DDL nuevo, una por KPI elegido | **Hecho:** 8 vistas en el DDL 11 (PR #30), ejecutado en Neon el 07-12 |
+| S4.3 | **Conectar Power BI a Neon** (SSL obligatorio), idealmente con un usuario de solo lectura sobre las vistas. Probarlo temprano | **En curso:** el archivo de Power BI está en `sprint4-kpis`, sin PR |
 | S4.4 | **Dashboard con 2 vistas** (táctica y estratégica), reglas de cálculo de cada métrica documentadas, conclusiones y propuestas de mejora del proceso | S4.3 |
 | S4.5 | **Transacción end-to-end en Neon:** pedido pagado en e-Commerce → reserva → `GET /reservas` y picking → despacho de Logística → stock final, con el stock antes y después | S3.9 |
 | S4.6 | **Pruebas de integración documentadas** (mínimo 2; hay 4 posibles: reserva, despacho, recepción y devolución). Por escenario: objetivo, grupos, precondiciones, request, respuesta esperada y obtenida, captura y fecha | S3.9 |
