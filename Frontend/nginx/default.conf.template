@@ -14,6 +14,13 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 
+  # Login de RRHH (RRHH_UPSTREAM). Con "/" al final se quita el prefijo: /rrhh/auth/login → /auth/login.
+  location /rrhh/ {
+    proxy_pass ${RRHH_UPSTREAM}/;
+    proxy_http_version 1.1;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+
   # Archivos con hash en el nombre: se pueden cachear sin límite.
   location /assets/ {
     try_files $uri =404;

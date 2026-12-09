@@ -1,19 +1,13 @@
 import { useState } from 'react';
 import { guardarToken } from './api';
 
-// shortcut: usa el token de prueba del backend (POST /auth/dev-token); cambiar por el login de RRHH en S3.7.
-const ROLES = [
-  { valor: 'JEFE_BODEGA', etiqueta: 'Jefe de bodega' },
-  { valor: 'OPERADOR_BODEGA', etiqueta: 'Operador de bodega' },
-  { valor: 'CONSULTA_BODEGA', etiqueta: 'Consulta' },
-];
-
 const estiloCampo = { width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' };
 const estiloEtiqueta = { display: 'block', marginBottom: '8px', fontWeight: 600 };
 
+// Login de RRHH: /rrhh va a su backend por el proxy (Vite o nginx), porque su CORS no acepta nuestro origen.
 export default function Login({ onLogin }: { onLogin: () => void }) {
-  const [role, setRole] = useState(ROLES[0].valor);
-  const [employeeId, setEmployeeId] = useState(1);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -22,10 +16,10 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     setEnviando(true);
     setError(null);
     try {
-      const res = await fetch('/api/v1/auth/dev-token', {
+      const res = await fetch('/rrhh/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role, employeeId }),
+        body: JSON.stringify({ username: email, password }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -43,27 +37,31 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
 
   return (
     <main className="pagina" style={{ maxWidth: '420px' }}>
-      <h2>Iniciar sesión (prueba)</h2>
-      <p>Mientras no esté el login de RRHH, elige un rol y un id de empleado.</p>
+      <h2>Iniciar sesión</h2>
+      <p>Ingresa con tu correo y contraseña de RRHH.</p>
       {error && <p className="error">{error}</p>}
       <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: '16px' }}>
-          <label htmlFor="rol" style={estiloEtiqueta}>Rol</label>
-          <select id="rol" value={role} onChange={(e) => setRole(e.target.value)} style={estiloCampo}>
-            {ROLES.map((r) => (
-              <option key={r.valor} value={r.valor}>{r.etiqueta}</option>
-            ))}
-          </select>
+          <label htmlFor="email" style={estiloEtiqueta}>Correo</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            style={estiloCampo}
+          />
         </div>
         <div style={{ marginBottom: '24px' }}>
-          <label htmlFor="empleado" style={estiloEtiqueta}>ID de empleado</label>
+          <label htmlFor="password" style={estiloEtiqueta}>Contraseña</label>
           <input
-            id="empleado"
-            type="number"
-            min={1}
+            id="password"
+            type="password"
+            autoComplete="current-password"
             required
-            value={employeeId}
-            onChange={(e) => setEmployeeId(Number(e.target.value))}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             style={estiloCampo}
           />
         </div>
