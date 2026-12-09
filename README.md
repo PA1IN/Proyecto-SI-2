@@ -4,7 +4,7 @@ Módulo de Inventario del mini-ERP de **Sistemas de Información II** (UCN Coqui
 
 El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock por bodega**. Registra los movimientos de stock para no vender sin stock ni comprar lo que ya existe, y deja trazabilidad de las operaciones.
 
-> **Estado:** Sprint 3 en curso. El Sprint 2 se entregó con el backend conectado a la BD y dos formularios en el front: crear producto y registrar ingreso de stock.
+> **Estado:** los Sprints 3 y 4 se presentan juntos en la entrega final. El módulo tiene login con RRHH, roles, integraciones con e-Commerce, Logística, Compras y Postventa (probadas en local contra Neon el 09-12-2026), historial de movimientos y vistas de KPIs para Power BI.
 
 ## Stack
 
@@ -111,7 +111,7 @@ npm run dev
 ```
 
 - Se abre en `http://localhost:5173`. Vite redirige `/api` al backend en el puerto 3000, así que el backend debe estar corriendo.
-- Siempre usa el backend real (ya no hay datos simulados). Pide iniciar sesión: mientras no esté el login de RRHH, usa el token de prueba, que requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local en `Backend/.env`.
+- Siempre usa el backend real (ya no hay datos simulados). Pide iniciar sesión con el correo y la contraseña de RRHH.
 - Páginas: panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa (Jefe y Operador). El rol sale del token (`GET /auth/me`) y solo oculta botones; los permisos los aplica el backend.
 
 ### 4. Todo con Docker
@@ -227,8 +227,8 @@ Todas las tablas van en el schema `inventario`:
 | `inv_stock_bodega` | Stock por producto y bodega: disponible, reservado y mínimo |
 | `inv_movimiento` | Cabecera de cada movimiento: tipo, estado, empleado y referencias a otros módulos |
 | `inv_detalles_movimiento` | Líneas del movimiento: producto, bodega y cantidad |
-| `inv_despachos_operario` | Despachos de Logística (vacía hasta el Sprint 3) |
-| `inv_recepciones_compra` | Recepciones de órdenes de compra (vacía hasta el Sprint 3) |
+| `inv_despachos_operario` | Despachos confirmados por Logística: guía (`id_despacho`) y observaciones del picking |
+| `inv_recepciones_compra` | Recepciones de órdenes de compra confirmadas por Logística: OC, proveedor y guía del proveedor |
 
 **Reglas que aplica la BD:**
 - **Los movimientos son inmutables.** Un trigger impide modificarlos o borrarlos; solo se puede cambiar el estado de uno `PENDIENTE`. Los errores se corrigen con un nuevo movimiento.
@@ -245,7 +245,19 @@ npm run test:e2e
 npm run build
 ```
 
+## Integraciones
+
+Probadas el 09-12-2026 con los módulos en Docker contra Neon:
+
+| Módulo | Qué se integra | Resultado |
+| --- | --- | --- |
+| RRHH | Login del front y roles del módulo en el JWT | Funciona con Jefe y Operador |
+| e-Commerce | Reserva al crear el pedido y liberación | Reservas y liberación registradas en Neon |
+| Logística | Recepción de OC y despacho | Recepción registrada; el despacho falla por los empleados de prueba de Logística |
+| Compras | Validación de la OC en la recepción | 404 y 409 correctos |
+| Postventa | Consulta y recepción de devoluciones | Devoluciones aptas registradas en Neon |
+
 ## Pendiente
 
-- **Sprint 3:** el login real con RRHH (hoy el front usa el token de prueba) y probar las integraciones con e-Commerce, Logística y Postventa en Neon.
-- **Sprint 4:** dashboard en Power BI sobre las vistas de KPIs (`ddl/11_vistas_kpi.sql`) e informe final.
+- **Otros grupos:** que Logística corrija sus FKs a empleados de prueba (despacho y acta de recepción), que e-Commerce reserve después del pago, que RRHH entregue el secreto real del JWT y que Postventa confirme qué estado del reclamo habilita la recepción.
+- **Entrega final:** dashboard en Power BI sobre las vistas de KPIs (`ddl/11_vistas_kpi.sql`), transacción end-to-end en Neon, pruebas de integración documentadas e informe final.
