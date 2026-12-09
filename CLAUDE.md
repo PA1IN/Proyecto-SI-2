@@ -226,6 +226,7 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 - **Los guards aplican esta tabla** (S3.2, PR #23): `JwtAuthGuard` y `RolesGuard` con `@Roles`, `@Public` y `@CurrentUser` en `src/auth/`.
   - Son públicos `GET /health`, `/productos/catalogo` y `/productos/:id` (los usa e-Commerce), y `GET /bodegas` (lo usa Logística para elegir la bodega de cada recepción; llega con su API key, que el guard de JWT rechazaba).
   - El empleado sale del token: `id_empleado` ya no va en el body de ingreso ni de ajuste.
+  - **Validación con RRHH en cada escritura** (rama `validacion-rrhh`, 09-12): en POST, PATCH y DELETE, `RolesGuard` consulta `GET /hr/modules/inventario/employees/:id/eligibility?requiredRole=<rol del token>` de RRHH (`RrhhService`). Si RRHH no lo habilita (empleado inexistente o inactivo, cuenta bloqueada o rol quitado) responde 403 con el motivo; si RRHH no responde, 503. Las lecturas no consultan a RRHH. Se activa con `RRHH_API_URL` y `RRHH_MODULE_API_KEY` (nuestra clave en `MODULE_API_KEYS` de RRHH, 64 caracteres o más); sin `RRHH_API_URL` no se valida.
   - El token debe traer `exp` y `employeeId` (sin respaldo a `sub`); si no, 401.
 - **Token de prueba:** `POST /auth/dev-token` emite un JWT con el rol y el empleado que se pidan, como respaldo desde Swagger si RRHH no está disponible; el front ya no lo usa (09-12). Se puede borrar después de la entrega final. Solo funciona con `AUTH_DEV_TOKENS=true` (por defecto da 403). Firma con `JWT_SECRET`, así que **nunca activarlo con el secreto real de RRHH**: cualquiera podría firmar tokens válidos para todo el ERP.
 - **Sugerencia abierta:** permitir que el Operador vea las alertas de stock bajo, porque es quien repone en bodega.
@@ -242,7 +243,7 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 - **Roles creados (27-11-2026):** `JEFE_BODEGA` (id 17), `OPERADOR_BODEGA` (18) y `CONSULTA_BODEGA` (19) en `rrhh.rol`. Asignados a los empleados 25 (Jefe), 26 (Operador) y 27 (Consulta), con usuario en `rrhh.usuario`. Falta el secreto real para Neon; en local se usa el valor por defecto del compose de RRHH.
 - **Un solo rol por token:** toman el primer rol del empleado por `id_rol`. Con roles por módulo, pedir un arreglo `roles` o un solo rol por empleado.
 - **Admin de prueba:** su usuario `admin` (`source: 'demo'`) no existe en la BD. Decidir si lo aceptamos.
-- **Revocación:** validando solo la firma, un empleado bloqueado conserva el acceso hasta que venza su token.
+- **Revocación:** resuelta para las escrituras con la validación con RRHH (ver "Los guards aplican esta tabla"); en las lecturas, un empleado bloqueado conserva el acceso hasta que venza su token. Falta que RRHH registre nuestra clave en su `MODULE_API_KEYS` de Neon/producción y nos la entregue por fuera del repo.
 - **CORS de su login:** solo acepta sus propios front. Para que nuestro front inicie sesión, deben agregar nuestro origen.
 
 ### Integraciones sin rol humano
@@ -263,7 +264,7 @@ Reservar, liberar y confirmar despachos o recepciones lo invocan e-Commerce y Lo
   - Los maestros ajenos se leen de la BD (solo lectura) y el estado de otro módulo se escribe solo vía su API.
   - Todos los módulos deben usar nuestros productos (`inventario.inv_producto`, `id_producto int`). Sus implementaciones están pendientes.
   - Puertos: RRHH y nosotros usamos el 3000 y todos los front el 5173. Para una demo integrada hay que asignar puertos fijos y ajustar el CORS.
-- **RRHH** (https://github.com/Pabluntt/Lesgo-RRHH): login y JWT. Ver "Cómo funciona el token de RRHH" y sus pendientes.
+- **RRHH** (https://github.com/Pabluntt/Lesgo-RRHH): login y JWT, y APIs entre módulos (`docs/APIS_MODULOS.md` de su repo): `GET /hr/modules/:modulo/users` (empleados con roles del módulo) y `/employees/:id/eligibility` (si puede asumir un rol), con headers `X-Caller-Module` y `X-Module-API-Key`. Usamos la de elegibilidad al registrar. Ver "Cómo funciona el token de RRHH" y sus pendientes.
 - **e-Commerce** (https://github.com/benjatorress/LesGo-ECommerce), reunión del 09-11-2026:
   - **Acordado:** reservan tras confirmar el pago; nosotros implementamos reserva y liberación; las imágenes viven en nuestro maestro.
   - **Ya les sirve:** `GET /productos/catalogo` y `GET /productos/:id` (producto, tema, `url_imagen`, medidas y `cantidad_disponible`), y `POST /movimientos/reserva` y `/movimientos/liberacion` con su API key.

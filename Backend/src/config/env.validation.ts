@@ -75,6 +75,19 @@ export class EnvironmentVariables {
   })
   JWT_SECRET: string = '';
 
+  // API de RRHH para validar al empleado antes de cada escritura. Vacío = no se valida.
+  @Matches(/^$|^https?:\/\/\S+$/, {
+    message: 'RRHH_API_URL debe ser una URL http(s) (o estar vacía)',
+  })
+  RRHH_API_URL: string = '';
+
+  // Clave de Inventario en MODULE_API_KEYS de RRHH (ellos exigen 64 caracteres o más).
+  @Matches(/^$|^.{64,}$/, {
+    message:
+      'RRHH_MODULE_API_KEY debe tener al menos 64 caracteres (o estar vacía)',
+  })
+  RRHH_MODULE_API_KEY: string = '';
+
   // Habilita POST /auth/dev-token. Firma con JWT_SECRET: nunca activarlo con el secreto real de RRHH.
   @Transform(
     ({ obj }) => obj.AUTH_DEV_TOKENS === 'true' || obj.AUTH_DEV_TOKENS === true,

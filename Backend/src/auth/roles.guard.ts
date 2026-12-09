@@ -7,12 +7,16 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from './auth.decorators.js';
 import { RolModulo, UsuarioAutenticado } from './roles.constants.js';
+import { RrhhService } from './rrhh.service.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly rrhh: RrhhService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const rolesRequeridos = this.reflector.getAllAndOverride<RolModulo[]>(
       ROLES_KEY,
       [context.getHandler(), context.getClass()],
@@ -29,6 +33,10 @@ export class RolesGuard implements CanActivate {
       );
     }
 
+    // Las escrituras se confirman con RRHH; las lecturas se resuelven solo con el token.
+    if (request.method !== 'GET') {
+      await this.rrhh.verificarElegibilidad(user.id_empleado, user.rol);
+    }
     return true;
   }
 }
