@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { fetchBodegas, fetchStockResumen } from '../api';
 import FormBodega from '../componentes/FormBodega';
 import { useRol } from '../context/useRol';
@@ -55,9 +54,9 @@ export default function Bodegas() {
       <div className="barra">
         <div className="barra-titulo">
           <span className="page-eyebrow">Maestro</span>
-          <h2>Bodegas y mínimos</h2>
+          <h2>Bodegas</h2>
           <p className="resumen">
-            Maestro de bodegas y umbrales de reposición. Sin transferencias entre bodegas en el modelo.
+            Maestro de bodegas físicas del ERP. El detalle de stock y mínimos se consulta en la ficha de cada producto.
           </p>
         </div>
         <div className="barra-acciones">
@@ -121,33 +120,6 @@ export default function Bodegas() {
               </article>
             ))
           )}
-        </div>
-      </section>
-
-      <section className="seccion">
-        <div className="seccion-cabecera">
-          <div>
-            <h3>Stock por bodega y mínimos</h3>
-            <p className="mini">Vista prevista para la siguiente iteración del backend.</p>
-          </div>
-          <Link to="/productos" className="boton boton--secundario boton--mini">
-            Ver catálogo
-          </Link>
-        </div>
-
-        <div className="callout callout--pendiente">
-          <strong>Pendiente de backend.</strong>
-          <p>
-            Hoy solo existe el detalle de stock por producto (<code>GET /stock/:idProducto</code>).
-            Para mostrar esta tabla por bodega y editar <code>cantidad_minima</code> se necesita:
-          </p>
-          <ul>
-            <li><code>GET /bodegas/:id/stock</code> o <code>GET /stock?id_bodega=</code>.</li>
-            <li><code>PATCH /stock/:idProducto/:idBodega</code> para cambiar el mínimo.</li>
-          </ul>
-          <p className="mini">
-            Mientras tanto, el stock por bodega de un producto se ve en su ficha, y los mínimos son de solo lectura.
-          </p>
         </div>
       </section>
 
