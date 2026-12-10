@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Link, Navigate } from 'react-router-dom';
-import { cerrarSesion, fetchSesion, leerToken } from './api';
-import Login from './Login';
+import {
+  capturarTokenDeUrl,
+  cerrarSesion,
+  fetchSesion,
+  leerToken,
+  URL_PORTAL_RRHH,
+} from './api';
 import { RolProvider } from './context/RolContext';
 import { useRol } from './context/useRol';
 import { ToastProvider } from './context/ToastContext';
@@ -12,6 +17,9 @@ import Movimientos from './paginas/Movimientos';
 import Bodegas from './paginas/Bodegas';
 import Devoluciones from './paginas/Devoluciones';
 import type { Rol, Sesion } from './tipos';
+
+
+
 
 const NOMBRE_ROL: Record<Rol, string> = {
   JEFE_BODEGA: 'Jefe de bodega',
@@ -100,7 +108,7 @@ function Cabecera() {
 }
 
 export default function App() {
-  const [token, setToken] = useState(leerToken());
+  const [token] = useState<string | null>(() => capturarTokenDeUrl() ?? leerToken());
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,15 +119,33 @@ export default function App() {
       .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo validar la sesión'));
   }, [token]);
 
-  if (!token) return <Login onLogin={() => setToken(leerToken())} />;
-  if (error) {
+  if (!token) {
     return (
-      <main className="pagina">
-        <p className="error" role="alert">{error}</p>
-        <button type="button" className="boton" onClick={cerrarSesion}>Volver al login</button>
+      <main className="pagina" style={{ maxWidth: '460px' }}>
+        <h2>Sesión requerida</h2>
+        <p>
+          El acceso al módulo de Inventario se realiza desde el portal de Recursos Humanos.
+          Inicia sesión allí y selecciona <strong>Inventario</strong>.
+        </p>
+        <a href={URL_PORTAL_RRHH} className="boton">
+          Ir al portal de RRHH
+        </a>
       </main>
     );
   }
+
+  if (error) {
+    return (
+      <main className="pagina" style={{ maxWidth: '460px' }}>
+        <h2>No se pudo iniciar sesión</h2>
+        <p className="error" role="alert">{error}</p>
+        <a href={URL_PORTAL_RRHH} className="boton">
+          Volver al portal de RRHH
+        </a>
+      </main>
+    );
+  }
+
   if (!sesion) return <p className="pagina" role="status">Validando sesión…</p>;
 
   return (
