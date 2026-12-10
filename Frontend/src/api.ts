@@ -13,23 +13,43 @@ import type {
   Tema,
 } from './tipos';
 
+
 const API = '/api/v1';
+
+
+export const URL_PORTAL_RRHH =
+  import.meta.env.VITE_RRHH_PORTAL_URL ?? 'http://localhost:8081';
 
 const CLAVE_TOKEN = 'inventario_token';
 export const leerToken = () => localStorage.getItem(CLAVE_TOKEN);
 export const guardarToken = (token: string) => localStorage.setItem(CLAVE_TOKEN, token);
+export const limpiarToken = () => localStorage.removeItem(CLAVE_TOKEN);
+
+export function capturarTokenDeUrl(): string | null {
+  const hash = window.location.hash.replace(/^#/, '');
+  if (!hash) return null;
+  const token = new URLSearchParams(hash).get('token');
+  if (!token) return null;
+  guardarToken(token);
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return token;
+}
+
 export const cerrarSesion = () => {
-  localStorage.removeItem(CLAVE_TOKEN);
-  window.location.reload();
+  limpiarToken();
+  window.location.href = URL_PORTAL_RRHH;
 };
 
-// fetch con el JWT. Un 401 es un token vencido o inválido: se vuelve al login.
+// fetch con el JWT. Si vence durante el uso, limpia el token y recarga para mostrar el enlace a RRHH.
 async function llamar(ruta: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const token = leerToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const res = await fetch(`${API}${ruta}`, { ...init, headers });
-  if (res.status === 401 && token) cerrarSesion();
+  if (res.status === 401 && token) {
+    limpiarToken();
+    if (ruta !== '/auth/me') window.location.reload();
+  }
   return res;
 }
 
