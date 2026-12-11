@@ -206,7 +206,8 @@ RRHH gestiona el login y emite el JWT, con roles por módulo. Nuestro backend so
 | `OPERADOR_BODEGA` | Trabajador de bodega | Operación diaria: registrar ingresos y consultar stock |
 | `CONSULTA_BODEGA` | Marketing u otras áreas | Solo lectura: catálogo, stock y reportes en unidades |
 
-**Decidido (25-11-2026):** el guard solo acepta estos tres roles. Los roles genéricos de RRHH (`Administrador`, `Jefe`, `Analista`…) dan 401, porque son de toda la empresa. La comparación tolera mayúsculas, espacios y guiones (`Jefe Bodega` = `JEFE_BODEGA`).
+**Decidido (25-11-2026):** el guard solo acepta estos tres roles. Los roles genéricos de RRHH (`Jefe`, `Analista`…) dan 401, porque son de toda la empresa.
+**Actualizado (11-12-2026):** también acepta el rol global `Administrador` de RRHH (`ROLES.ADMINISTRADOR`), con acceso total: `RolesGuard` lo deja pasar en cualquier `@Roles` y el front le da los permisos del Jefe. Si el token trae varios roles, gana `Administrador`. Sus escrituras no se revalidan con la API de elegibilidad de RRHH, porque esa API solo acepta roles del módulo (queda como `shortcut` en `roles.guard.ts`). La comparación tolera mayúsculas, espacios y guiones (`Jefe Bodega` = `JEFE_BODEGA`).
 
 **Renombrado (26-11-2026):** `CONSULTA` pasó a `CONSULTA_BODEGA`, para que no choque con un rol de consulta de otro módulo; los tres roles terminan en `_BODEGA`. Un `CONSULTA` a secas da 401.
 

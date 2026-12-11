@@ -2,6 +2,8 @@ export const ROLES = {
   JEFE_BODEGA: 'JEFE_BODEGA',
   OPERADOR_BODEGA: 'OPERADOR_BODEGA',
   CONSULTA_BODEGA: 'CONSULTA_BODEGA',
+  // Rol global de RRHH ("Administrador"): acceso total a todos los módulos del ERP.
+  ADMINISTRADOR: 'ADMINISTRADOR',
 } as const;
 
 export type RolModulo = (typeof ROLES)[keyof typeof ROLES];
@@ -13,8 +15,8 @@ export interface UsuarioAutenticado {
   username?: string;
 }
 
-// Solo los roles del módulo, creados por RRHH con estos nombres. Los roles genéricos de RRHH
-// (Jefe, Analista, Administrador...) no se aceptan: son de toda la empresa, no de Inventario.
+// Los roles del módulo, creados por RRHH con estos nombres, y el Administrador del ERP. Los demás
+// roles genéricos de RRHH (Jefe, Analista...) no se aceptan: son de toda la empresa, no de Inventario.
 const ROLES_ACEPTADOS: ReadonlySet<string> = new Set(Object.values(ROLES));
 
 export function normalizarRol(rolCrudo: unknown): RolModulo | null {
