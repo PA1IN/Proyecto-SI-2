@@ -41,6 +41,8 @@ describe('JwtAuthGuard y RolesGuard', () => {
     ['operador-bodega', ROLES.OPERADOR_BODEGA],
     ['CONSULTA_BODEGA', ROLES.CONSULTA_BODEGA],
     ['consulta bodega', ROLES.CONSULTA_BODEGA],
+    ['Administrador', ROLES.ADMINISTRADOR],
+    ['ADMINISTRADOR', ROLES.ADMINISTRADOR],
   ])('acepta el rol %s de RRHH y lo mapea a %s', (rolEntrada, rolEsperado) => {
     const token = firmarJwtHs256(
       {
@@ -60,21 +62,35 @@ describe('JwtAuthGuard y RolesGuard', () => {
     });
   });
 
-  it.each([
-    'Jefe',
-    'Coordinador',
-    'Administrador',
-    'Analista',
-    'Operador',
-    'CONSULTA',
-  ])('rechaza el rol genérico %s de RRHH (no es del módulo)', (rol) => {
+  it.each(['Jefe', 'Coordinador', 'Analista', 'Operador', 'CONSULTA'])(
+    'rechaza el rol genérico %s de RRHH (no es del módulo)',
+    (rol) => {
+      const token = firmarJwtHs256(
+        { employeeId: 7, role: rol, exp: Math.floor(Date.now() / 1000) + 60 },
+        SECRETO,
+      );
+      expect(() =>
+        guard.canActivate(crearContexto(`Bearer ${token}`).context),
+      ).toThrow(UnauthorizedException);
+    },
+  );
+
+  it('con varios roles en el token elige al Administrador', () => {
     const token = firmarJwtHs256(
-      { employeeId: 7, role: rol, exp: Math.floor(Date.now() / 1000) + 60 },
+      {
+        employeeId: 7,
+        roles: ['JEFE_BODEGA', 'Administrador'],
+        exp: Math.floor(Date.now() / 1000) + 60,
+      },
       SECRETO,
     );
-    expect(() =>
-      guard.canActivate(crearContexto(`Bearer ${token}`).context),
-    ).toThrow(UnauthorizedException);
+    const { request, context } = crearContexto(`Bearer ${token}`);
+
+    expect(guard.canActivate(context)).toBe(true);
+    expect(request.user).toMatchObject({
+      rol: ROLES.ADMINISTRADOR,
+      rolOriginal: 'Administrador',
+    });
   });
 
   it('rechaza un token firmado con otro secreto o expirado', () => {
@@ -150,5 +166,23 @@ describe('JwtAuthGuard y RolesGuard', () => {
       1,
       ROLES.JEFE_BODEGA,
     );
+  });
+
+  it('RolesGuard deja pasar al Administrador en cualquier endpoint, sin consultar a RRHH', async () => {
+    const rolesReflector = {
+      getAllAndOverride: () => [ROLES.JEFE_BODEGA],
+    } as unknown as Reflector;
+    const rrhh = { verificarElegibilidad: vi.fn() };
+    const rolesGuard = new RolesGuard(
+      rolesReflector,
+      rrhh as unknown as RrhhService,
+    );
+
+    const { request, context } = crearContexto();
+    request.method = 'POST';
+    request.user = { id_empleado: 1, rol: ROLES.ADMINISTRADOR };
+    await expect(rolesGuard.canActivate(context)).resolves.toBe(true);
+    // La API de elegibilidad de RRHH no acepta el rol Administrador.
+    expect(rrhh.verificarElegibilidad).not.toHaveBeenCalled();
   });
 });

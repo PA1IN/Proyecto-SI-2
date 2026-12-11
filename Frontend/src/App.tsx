@@ -25,6 +25,7 @@ const NOMBRE_ROL: Record<Rol, string> = {
   JEFE_BODEGA: 'Jefe de bodega',
   OPERADOR_BODEGA: 'Operador de bodega',
   CONSULTA_BODEGA: 'Consulta',
+  ADMINISTRADOR: 'Administrador',
 };
 
 function Cabecera() {

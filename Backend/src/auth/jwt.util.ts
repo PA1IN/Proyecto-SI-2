@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
-import { normalizarRol, UsuarioAutenticado } from './roles.constants.js';
+import { normalizarRol, ROLES, UsuarioAutenticado } from './roles.constants.js';
 
 function base64UrlDecode(str: string): string {
   return Buffer.from(str, 'base64url').toString('utf8');
@@ -90,18 +90,14 @@ export function verificarJwtHs256(
     ? payload.roles
     : [payload.role ?? payload.rol];
 
-  let rolNormalizado = null;
-  let rolOriginal = '';
-  for (const candidato of candidatosRol) {
-    const norm = normalizarRol(candidato);
-    if (norm) {
-      rolNormalizado = norm;
-      rolOriginal = String(candidato);
-      break;
-    }
-  }
+  // Con varios roles gana el Administrador (acceso total); si no, el primero que sea del módulo.
+  const validos = candidatosRol
+    .map((candidato) => ({ candidato, rol: normalizarRol(candidato) }))
+    .filter((v) => v.rol !== null);
+  const elegido =
+    validos.find((v) => v.rol === ROLES.ADMINISTRADOR) ?? validos[0];
 
-  if (!rolNormalizado) {
+  if (!elegido?.rol) {
     throw new UnauthorizedException(
       'El token JWT no contiene un rol autorizado para Inventario',
     );
@@ -109,8 +105,8 @@ export function verificarJwtHs256(
 
   return {
     id_empleado: idEmpleado,
-    rol: rolNormalizado,
-    rolOriginal,
+    rol: elegido.rol,
+    rolOriginal: String(elegido.candidato),
     username:
       typeof payload.username === 'string' ? payload.username : undefined,
   };

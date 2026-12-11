@@ -79,7 +79,7 @@ export interface Movimiento {
   detalles: DetalleMovimiento[];
 }
 
-export type Rol = 'JEFE_BODEGA' | 'OPERADOR_BODEGA' | 'CONSULTA_BODEGA';
+export type Rol = 'JEFE_BODEGA' | 'OPERADOR_BODEGA' | 'CONSULTA_BODEGA' | 'ADMINISTRADOR';
 
 // Respuesta de GET /devoluciones/:id: datos de Postventa más si ya se recibió en bodega.
 export interface ConsultaDevolucion {
