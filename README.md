@@ -11,12 +11,12 @@ El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock 
 | Módulo | Repositorio |
 | --- | --- |
 | **Inventario (este módulo)** | [PA1IN/Proyecto-SI-2](https://github.com/PA1IN/Proyecto-SI-2) |
-| RRHH (portal de inicio de sesión) | [Pabluntt/Lesgo-RRHH](https://github.com/Pabluntt/Lesgo-RRHH) |
-| e-Commerce / Ventas | [benjatorress/LesGo-ECommerce](https://github.com/benjatorress/LesGo-ECommerce) |
 | Logística | [ElMatsiii/ERP-Logistica](https://github.com/ElMatsiii/ERP-Logistica) |
+| Compras | [BrunoPrun0/compras_SI2](https://github.com/BrunoPrun0/compras_SI2) |
+| RRHH | [Pabluntt/Lesgo-RRHH](https://github.com/Pabluntt/Lesgo-RRHH) |
+| e-Commerce | [benjatorress/LesGo-ECommerce](https://github.com/benjatorress/LesGo-ECommerce) |
 | Postventa | [JOT4JOT4/postventa](https://github.com/JOT4JOT4/postventa) |
-| CRM | [BrunoPrun0/compras_SI2](https://github.com/BrunoPrun0/compras_SI2) |
-| Compras | [Glaz-08/CRM-SisT2](https://github.com/Glaz-08/CRM-SisT2) |
+| CRM | [Glaz-08/CRM-SisT2](https://github.com/Glaz-08/CRM-SisT2) |
 | Finanzas | [IgnacioCruzR/Modulo-finanzas](https://github.com/IgnacioCruzR/Modulo-finanzas) |
 
 ## Stack
