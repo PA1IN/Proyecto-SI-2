@@ -4,7 +4,20 @@ Módulo de Inventario del mini-ERP de **Sistemas de Información II** (UCN Coqui
 
 El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock por bodega**. Registra los movimientos de stock para no vender sin stock ni comprar lo que ya existe, y deja trazabilidad de las operaciones.
 
-> **Estado:** los Sprints 3 y 4 se presentan juntos en la entrega final. El módulo tiene login con RRHH, roles, integraciones con e-Commerce, Logística, Compras y Postventa (probadas en local contra Neon el 09-12-2026), historial de movimientos y vistas de KPIs para Power BI.
+> **Estado:** entrega final (Sprints 3 y 4) presentada. El módulo tiene inicio de sesión con RRHH, roles, integraciones con e-Commerce, Logística, Compras y Postventa, historial de movimientos y un dashboard de KPIs en Power BI. El 11-12-2026 se probó el flujo completo venta → reserva → despacho → egreso con los 8 módulos del ERP en Docker contra Neon.
+
+## Repositorios del ERP
+
+| Módulo | Repositorio |
+| --- | --- |
+| **Inventario (este módulo)** | [PA1IN/Proyecto-SI-2](https://github.com/PA1IN/Proyecto-SI-2) (original) · [dazztyn/Inventario-SI2](https://github.com/dazztyn/Inventario-SI2) (fork) |
+| RRHH (portal de inicio de sesión) | [Pabluntt/Lesgo-RRHH](https://github.com/Pabluntt/Lesgo-RRHH) |
+| e-Commerce / Ventas | [benjatorress/LesGo-ECommerce](https://github.com/benjatorress/LesGo-ECommerce) |
+| Logística | [ElMatsiii/ERP-Logistica](https://github.com/ElMatsiii/ERP-Logistica) |
+| Postventa | [JOT4JOT4/postventa](https://github.com/JOT4JOT4/postventa) |
+| CRM | [BrunoPrun0/compras_SI2](https://github.com/BrunoPrun0/compras_SI2) |
+| Compras | [Glaz-08/CRM-SisT2](https://github.com/Glaz-08/CRM-SisT2) |
+| Finanzas | [IgnacioCruzR/Modulo-finanzas](https://github.com/IgnacioCruzR/Modulo-finanzas) |
 
 ## Stack
 
@@ -49,7 +62,7 @@ Frontend/
 
 ## Cómo levantarlo
 
-Para la demo integrada con RRHH, Logística y e-Commerce en localhost, ver [GUIA_DEMO_LOCAL.md](GUIA_DEMO_LOCAL.md).
+Para levantar los 8 módulos del ERP juntos, ver [5. ERP completo con el compose central](#5-erp-completo-con-el-compose-central).
 
 ### 1. Base de datos local (Docker)
 
@@ -83,7 +96,7 @@ npm run start:dev
 - El `.env.example` ya apunta al Postgres de Docker. Para usar Neon, cambiar las variables `POSTGRES_*` según los comentarios del archivo.
 - **El `.env` nunca se sube al repo**, porque contiene las credenciales de Neon y las API keys.
 - Los endpoints de integración (reserva, liberación, reservas, despacho y recepción) piden una API key por módulo, configurada en `INTEGRACION_API_KEYS=modulo:clave,modulo:clave`. Una clave se genera con `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`.
-- Los demás endpoints piden el JWT de RRHH, validado con `JWT_SECRET`. El front inicia sesión contra RRHH (`POST /rrhh/auth/login`, que el proxy de Vite o nginx envía a su backend en `:3002` o a `RRHH_UPSTREAM`) con el correo y la contraseña de `rrhh.usuario`; para eso `JWT_SECRET` debe ser el mismo de RRHH. Si RRHH no está disponible, `POST /api/v1/auth/dev-token` (desde Swagger) emite tokens de prueba: requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local de 16 caracteres o más. Nunca activar `AUTH_DEV_TOKENS` con el secreto real de RRHH.
+- Los demás endpoints piden el JWT de RRHH, validado con `JWT_SECRET`, que debe ser el mismo de RRHH. El inicio de sesión se hace en el portal de RRHH: al entrar a Inventario, el portal redirige al front con el token en `#token=`, y el front lo guarda y lo envía en cada llamada. Si RRHH no está disponible, `POST /api/v1/auth/dev-token` (desde Swagger) emite tokens de prueba: requiere `AUTH_DEV_TOKENS=true` y un `JWT_SECRET` local de 16 caracteres o más. Nunca activar `AUTH_DEV_TOKENS` con el secreto real de RRHH.
 - En cada escritura (POST, PATCH y DELETE con JWT) se confirma con RRHH que el empleado del token sigue activo y con el rol (`RRHH_API_URL` y `RRHH_MODULE_API_KEY`). Responde 403 si RRHH no lo habilita y 503 si RRHH no responde. Sin `RRHH_API_URL` no se valida.
 - La API queda en `http://localhost:3000/api/v1`.
 - Swagger queda en `http://localhost:3000/api/docs`, para probar los endpoints sin el front.
@@ -112,7 +125,7 @@ npm run dev
 ```
 
 - Se abre en `http://localhost:5173`. Vite redirige `/api` al backend en el puerto 3000, así que el backend debe estar corriendo.
-- Siempre usa el backend real (ya no hay datos simulados). Pide iniciar sesión con el correo y la contraseña de RRHH.
+- Siempre usa el backend real (ya no hay datos simulados). No tiene pantalla de inicio de sesión propia: sin token, redirige al portal de RRHH (`VITE_RRHH_PORTAL_URL`, por defecto `http://localhost:8081`).
 - Páginas: panel de stock y alertas, catálogo con imágenes, ficha de producto, movimientos (historial, ingreso y ajuste), bodegas y recibir devoluciones de Postventa (Jefe y Operador). El rol sale del token (`GET /auth/me`) y solo oculta botones; los permisos los aplica el backend.
 
 ### 4. Todo con Docker
@@ -127,22 +140,56 @@ Desde `Backend/`, el `docker-compose.yml` incluye los servicios `api` y `web` ba
 
 - **Frontend:** queda disponible en `http://localhost:5175` (nginx sirve el build estático y redirige `/api/` hacia la API; no requiere CORS).
 - **API y Swagger:** siguen en `http://localhost:3000/api/v1` y `http://localhost:3000/api/docs`.
-- **Login:** nginx envía `/rrhh/` a `RRHH_UPSTREAM` (por defecto `http://host.docker.internal:3002`).
+- **Inicio de sesión:** por el portal de RRHH, igual que en desarrollo. El proxy `/rrhh/` (`RRHH_UPSTREAM`) quedó del inicio de sesión antiguo y ya no se usa.
 - Para detener los contenedores: `docker compose --profile app down`.
 
-### 5. Demo conjunta
+### 5. ERP completo con el compose central
 
-Cuando se levantan todos los módulos del ERP en un mismo equipo, cada grupo corre su propio compose en redes separadas:
+Los 8 módulos se levantan juntos con el `compose.yaml` central del ERP (`name: erp-central`), que no está en este repo: lo comparten los grupos. Se clonan los repos de la sección [Repositorios del ERP](#repositorios-del-erp) en una misma carpeta, junto al `compose.yaml`, con estos nombres de carpeta: `Proyecto-SI-2`, `Lesgo-RRHH`, `LesGo-ECommerce`, `ERP-Logistica`, `postventa`, `CRM-SisT2`, `compras_SI2` y `Modulo-finanzas`.
 
-| Módulo | API | Frontend |
+```powershell
+cd ERP
+docker compose up -d --build   # la primera vez; después basta con: docker compose up -d
+docker compose ps              # todos Up o healthy, ninguno Restarting
+docker compose stop            # para apagar sin borrar los contenedores
+```
+
+| Módulo | Frontend | API |
 | --- | --- | --- |
-| RRHH (Docker) | 3002 | 8081 |
-| Logística | 3001 | 5173 |
-| **Inventario** | **3000** | **5175** |
+| RRHH (portal de entrada) | http://localhost:8081 | 3008 |
+| CRM | http://localhost:5173 | 3000 |
+| e-Commerce | http://localhost:8082 | 5000 |
+| Finanzas | http://localhost:8083 | 3002 |
+| Logística | http://localhost:8084 | 3004 |
+| **Inventario** | **http://localhost:8085** | **3006** (Swagger en `/api/docs`) |
+| Compras | http://localhost:8086 | 3007 |
+| Postventa | http://localhost:5181 | 3005 |
 
-- **Puerto 5175:** evita chocar con el 5173 de Logística y coincide con el destino configurado en el portal de RRHH (`http://localhost:5175`).
-- **Llamadas entre módulos:** desde otros contenedores Docker se llama a nuestra API en `http://host.docker.internal:3000/api/v1` (en Linux agregar `extra_hosts: ['host.docker.internal:host-gateway']`); desde fuera de Docker, a `http://localhost:3000/api/v1`, enviando la API key correspondiente en `Authorization: Bearer <clave>`.
-- **Secreto JWT compartido:** RRHH e Inventario deben usar el mismo `JWT_SECRET` acordado, con `AUTH_DEV_TOKENS=false` en `Backend/.env`.
+Dentro de la red de Docker, los módulos llaman a nuestra API en `http://inventario-api:3000/api/v1`, con su API key en `Authorization: Bearer <clave>`.
+
+**Configuración necesaria** (los `.env` no están en git y se entregan por un canal privado):
+
+| Archivo | Qué debe tener |
+| --- | --- |
+| `ERP/.env` | `COMPOSE_BAKE=false` (varios servicios usan un Dockerfile de otra carpeta y el build con Bake falla) y el `JWT_SECRET` común. El compose usa este archivo solo para reemplazar `${...}`; no llega a los contenedores |
+| `Proyecto-SI-2/Backend/.env` | Conexión a Neon, `INTEGRACION_API_KEYS` (claves de e-Commerce y Logística) y `RRHH_MODULE_API_KEY` |
+| `LesGo-ECommerce/backend/.env` | `INVENTORY_API_TOKEN` (la clave `ecommerce:` de nuestro `INTEGRACION_API_KEYS`; sin ella el backend no arranca), `LOGISTICA_INTEGRATION_API_KEY` y las claves de Stripe |
+| `ERP-Logistica/.env` (raíz del repo) | `INVENTARIO_API_URL`, `INVENTARIO_API_KEY` (la clave `logistica:`), `VENTAS_API_URL`, `VENTAS_API_KEY` (igual a `LOGISTICA_INTEGRATION_API_KEY` de e-Commerce) y `VENTAS_SYNC_INTERVALO_MS=30000` |
+| `CRM-SisT2/backend/.env` | Copia de su `.env.example` con los datos de Neon. Sin `DB_HOST`, el CRM no queda `healthy` y e-Commerce no arranca |
+| `postventa/backend/.env` | Variables `DATABASE_*` de Neon |
+
+**Problemas conocidos:**
+
+- **Logística:** `logistica-web` comparte la red de `logistica-server`; si se recrea uno, hay que recrear los dos en el mismo comando (`docker compose up -d --force-recreate logistica-server logistica-web`), o el 8084 queda vacío. `logistica-web` necesita `VITE_RRHH_PORTAL_URL: http://localhost:8081` en el compose.
+- **CRM:** `crm-api` necesita `JWT_SECRET` (el mismo de RRHH) para iniciar sesión de clientes en e-Commerce. Si falta, el log muestra `secretOrPrivateKey must have a value`.
+- **Comunas:** Logística descarta, sin dejar registro, los pedidos cuya comuna no está en `logistica.log_comuna`. Para la demo usar La Serena o Coquimbo.
+- **Rendimiento:** desactivar Kubernetes en Docker Desktop y dejarle 6 GB de RAM o más.
+
+**Flujo de demo (venta → reserva → despacho → egreso):**
+
+1. **e-Commerce:** comprar un producto con precio en `ecommerce_ventas.ecom_catalogo`, pagando por transferencia y con una comuna que cubra Logística. El pedido queda `Pagada` y se crea una `RESERVA` `PENDIENTE`.
+2. **Logística:** tras la sincronización automática (30 s), "Actualizar Datos", picking hasta `CERRADO` y emitir la guía.
+3. **Inventario:** la reserva queda `COMPLETADO` y aparece un `EGRESO` con el `id_despacho` de la guía.
 
 ## Endpoints
 
@@ -248,17 +295,25 @@ npm run build
 
 ## Integraciones
 
-Probadas el 09-12-2026 con los módulos en Docker contra Neon:
+Probadas con los módulos en Docker contra Neon: Postventa el 09-12-2026 y las demás el 11-12-2026, con los 8 módulos en el compose central.
 
-| Módulo | Qué se integra | Resultado |
-| --- | --- | --- |
-| RRHH | Login del front y roles del módulo en el JWT | Funciona con Jefe y Operador |
-| e-Commerce | Reserva al crear el pedido y liberación | Reservas y liberación registradas en Neon |
-| Logística | Recepción de OC y despacho | Recepción registrada; el despacho falla por los empleados de prueba de Logística |
-| Compras | Validación de la OC en la recepción | 404 y 409 correctos |
-| Postventa | Consulta y recepción de devoluciones | Devoluciones aptas registradas en Neon |
+| Módulo | Qué se integra | Cómo | Resultado |
+| --- | --- | --- | --- |
+| RRHH | Inicio de sesión, roles del módulo y rol `Administrador` | JWT firmado por RRHH; antes de cada escritura se consulta la elegibilidad del empleado en su API | Funciona con Jefe, Operador y Administrador |
+| e-Commerce | Catálogo con stock, reserva tras el pago y liberación | e-Commerce llama a nuestra API con su API key (tarjeta: al llegar el webhook de Stripe; transferencia: al crear el pedido) | Reservas registradas en Neon (por ejemplo, pedidos 52 y 54) |
+| Logística | Despacho (picking y guía) | Logística llama a `GET /reservas` y `POST /movimientos/despacho` con su API key | Pedido 256 → guía GD-53763 → `EGRESO` 192 y reserva `COMPLETADO` |
+| Compras (vía Logística) | Recepción de una OC | Logística llama a `POST /movimientos/recepcion`; validamos la OC en `compras.compras_oc` | OC 6 → `INGRESO` 178 (6 + 6 unidades, guía `GP-TEST-01`) |
+| Postventa | Consulta y recepción de devoluciones | El operador de bodega registra la recepción; leemos la devolución en `postventa.devolucion` | Devoluciones aptas registradas en Neon |
 
-## Pendiente
+Integridad en la BD: FKs entre schemas hacia `rrhh.empleado` (`ddl/08`) y hacia `compras.compras_oc` y `compras.compras_proveedor` (`ddl/10`).
 
-- **Otros grupos:** que Logística corrija sus FKs a empleados de prueba (despacho y acta de recepción), que e-Commerce reserve después del pago, que RRHH entregue el secreto real del JWT y que Postventa confirme qué estado del reclamo habilita la recepción.
-- **Entrega final:** dashboard en Power BI sobre las vistas de KPIs (`ddl/11_vistas_kpi.sql`), transacción end-to-end en Neon, pruebas de integración documentadas e informe final.
+## Dashboard de KPIs (Power BI)
+
+El dashboard lee las vistas de `db/ddl/11_vistas_kpi.sql` (en unidades, porque el precio es de e-Commerce):
+
+| Página | KPIs |
+| --- | --- |
+| **Vista táctica** | Alertas bajo mínimo, quiebres de stock, déficit de unidades por bodega, reservas pendientes y su antigüedad, tiempo promedio entre reserva y despacho |
+| **Vista estratégica** | Índice de rotación mensual, demanda por tema, tasa de devoluciones y % no aptas, tasa de diferencias de inventario, movimientos por mes |
+
+El historial de meses anteriores viene de `db/dml/07_historial_movimientos.sql` (pedidos desde 900001 y devoluciones desde 990001, para no mezclarse con los datos reales). La rotación es una aproximación: divide por el stock disponible actual, no por el inventario promedio del período.

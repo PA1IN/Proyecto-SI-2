@@ -1,0 +1,342 @@
+# Compose central del ERP: levanta todos los módulos del directorio ERP.
+# Algunos frontends reutilizan imágenes de otros módulos para conservar sus
+# proxies locales; los repositorios de cada módulo no se modifican.
+# Uso: docker compose up -d --build
+# CRM http://localhost:5173 | RRHH :8081 | E-Commerce :8082 | Finanzas :8083
+# Logística :8084 | Inventario :8085 | Compras :8086 | Postventa :5181
+
+name: erp-central
+
+services:
+  crm-api:
+    build: ./CRM-SisT2/backend
+    container_name: crm-api
+    restart: unless-stopped
+    env_file:
+      - path: ./CRM-SisT2/backend/.env
+        required: false
+    environment:
+      NODE_ENV: production
+      CORS_ORIGIN: http://localhost:5173
+      RRHH_AUTH_URL: http://rrhh-backend:3000
+      LOGISTICA_API_URL: http://logistica-server:3001/api/modulos/crm
+      FACTURACION_WEBHOOK_URL: http://crm-api:3000/api/mock/facturacion/seguimientos
+      INVENTARIO_WEBHOOK_URL: http://crm-api:3000/api/mock/inventario/clientes
+      AUTH_ENABLED: "true"
+    ports: ["3000:3000"]
+    networks:
+      crm:
+        aliases: [api]
+      erp: {}
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:3000/api/health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  crm-web:
+    build: ./CRM-SisT2/frontend
+    container_name: crm-web
+    restart: unless-stopped
+    depends_on: [crm-api]
+    ports: ["5173:5173"]
+    networks: [crm]
+
+  rrhh-backend:
+    build:
+      context: ./Lesgo-RRHH
+      dockerfile: backend/Dockerfile
+    container_name: rrhh-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./Lesgo-RRHH/backend/.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Firma compartida del portal RRHH y los módulos que aceptan su JWT.
+      # En entornos reales, define JWT_SECRET en el .env de la raíz.
+      JWT_SECRET: ${JWT_SECRET:-lesgo-rrhh-demo-secret-change-me}
+    # El puerto 3001 suele estar ocupado por Logística u otros stacks locales.
+    # Cámbialo con RRHH_HOST_PORT si 3008 también está en uso.
+    ports: ["${RRHH_HOST_PORT:-3008}:3000"]
+    networks:
+      rrhh:
+        aliases: [backend]
+      erp: {}
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:3000/]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  rrhh-web:
+    build:
+      context: ./Lesgo-RRHH
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: /api
+        VITE_MODULE_COMPRAS_URL: http://localhost:8086
+        VITE_MODULE_INVENTARIO_URL: http://localhost:8085
+        VITE_MODULE_VENTAS_URL: http://localhost:8082
+        VITE_MODULE_CRM_URL: http://localhost:5173
+        VITE_MODULE_LOGISTICA_URL: http://localhost:8084
+        VITE_MODULE_FINANZAS_URL: http://localhost:8083
+        VITE_MODULE_POSTVENTA_URL: http://localhost:5181
+    container_name: rrhh-web
+    restart: unless-stopped
+    depends_on: [rrhh-backend]
+    ports: ["8081:80"]
+    networks: [rrhh]
+
+  logistica-server:
+    build:
+      context: ./ERP-Logistica
+      dockerfile: server/Dockerfile
+    container_name: logistica-server
+    restart: unless-stopped
+    env_file:
+      - path: ./ERP-Logistica/.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      CLIENT_URL: http://localhost:8084
+      JWT_SECRET: ${JWT_SECRET:-lesgo-rrhh-demo-secret-change-me}
+    ports: ["3004:3001", "8084:5173"]
+    networks:
+      logistica: {}
+      erp: {}
+    healthcheck:
+      test: [CMD, wget, --no-verbose, --tries=1, --spider, http://127.0.0.1:3001/api/health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  logistica-web:
+    build:
+      context: ./ERP-Logistica/client
+      dockerfile: ../../postventa/frontend/Dockerfile
+      target: base
+    environment:
+      VITE_RRHH_PORTAL_URL: http://localhost:8081
+    container_name: logistica-web
+    restart: unless-stopped
+    command: [npm, run, dev, --, --host, 0.0.0.0]
+    network_mode: service:logistica-server
+    depends_on: [logistica-server]
+
+  ecommerce-backend:
+    build: ./LesGo-ECommerce/backend
+    container_name: ecommerce-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./LesGo-ECommerce/backend/.env
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      APP_BASE_URL: http://localhost:8082
+      CRM_API_URL: http://crm-api:3000/api
+      AUTH_VALIDATOR_URL: http://crm-api:3000
+      RRHH_API_URL: http://rrhh-backend:3000
+      INVENTORY_MODE: catalog-http
+      INVENTORY_API_URL: http://inventario-api:3000
+      INVENTORY_CATALOG_PATH: /api/v1/productos/catalogo
+      INVENTORY_DETAIL_PATH: /api/v1/productos/{id}
+      INVENTORY_MOVEMENT_MODE: http
+      INVENTORY_MOVEMENT_API_URL: http://inventario-api:3000
+    ports: ["5000:5000"]
+    networks:
+      ecommerce:
+        aliases: [backend]
+      erp: {}
+    depends_on:
+      crm-api:
+        condition: service_healthy
+      inventario-api:
+        condition: service_healthy
+      rrhh-backend:
+        condition: service_healthy
+
+  ecommerce-web:
+    build: ./LesGo-ECommerce/frontend
+    container_name: ecommerce-web
+    restart: unless-stopped
+    depends_on: [ecommerce-backend]
+    ports: ["8082:80"]
+    networks: [ecommerce]
+
+  finanzas-api:
+    build:
+      context: ./Modulo-finanzas/back
+      dockerfile: ../../CRM-SisT2/backend/Dockerfile
+    container_name: finanzas-api
+    restart: unless-stopped
+    env_file:
+      - path: ./Modulo-finanzas/.env
+        required: false
+    environment:
+      API_HOST: 0.0.0.0
+      PORT: 3000
+      DB_SCHEMA: finanzas
+      RRHH_API_URL: http://rrhh-backend:3000
+      JWT_SECRET: ${JWT_SECRET:-lesgo-rrhh-demo-secret-change-me}
+    ports: ["3002:3000"]
+    networks:
+      finanzas:
+        aliases: [api]
+      erp: {}
+    depends_on:
+      rrhh-backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  finanzas-web:
+    build:
+      context: ./Modulo-finanzas/front
+      # El Dockerfile del frontend de Finanzas usa RUN --mount (BuildKit).
+      # Esta variante inline conserva el build clásico y configura el modo portal.
+      args:
+        VITE_RRHH_PORTAL_URL: http://localhost:8081
+      dockerfile_inline: |
+        FROM node:22-alpine AS build
+        WORKDIR /app
+        ARG VITE_RRHH_PORTAL_URL
+        ENV VITE_RRHH_PORTAL_URL=$${VITE_RRHH_PORTAL_URL}
+        COPY package*.json ./
+        RUN npm ci --no-audit --no-fund && test -x node_modules/.bin/tsc
+        COPY . .
+        RUN npm run build
+
+        FROM nginx:stable-alpine
+        COPY nginx.conf /etc/nginx/conf.d/default.conf
+        COPY --from=build /app/dist /usr/share/nginx/html
+        EXPOSE 80
+        CMD ["nginx", "-g", "daemon off;"]
+    container_name: finanzas-web
+    restart: unless-stopped
+    depends_on:
+      finanzas-api:
+        condition: service_healthy
+    ports: ["8083:80"]
+    networks: [finanzas]
+
+  postventa-api:
+    build:
+      context: ./postventa/backend
+      target: app
+    container_name: postventa-api
+    restart: unless-stopped
+    env_file:
+      - path: ./postventa/.env
+        required: false
+      - path: ./postventa/backend/.env
+        required: false
+    environment:
+      PORT: 3000
+      FRONTEND_ORIGIN: http://localhost:5181
+      POSTVENTA_DEMO_DATA: "false"
+      DATABASE_SCHEMA: postventa
+      INVENTORY_SCHEMA: inventario
+    ports: ["3005:3000"]
+    networks:
+      postventa: {}
+      erp: {}
+
+  postventa-web:
+    build:
+      context: ./postventa/frontend
+      target: app
+    container_name: postventa-web
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://localhost:3005
+    depends_on: [postventa-api]
+    ports: ["5181:5173"]
+    networks: [postventa]
+
+  inventario-api:
+    build: ./Proyecto-SI-2/Backend
+    container_name: inventario-api
+    restart: unless-stopped
+    env_file:
+      - path: ./Proyecto-SI-2/Backend/.env
+        required: false
+    environment:
+      NODE_ENV: production
+      CORS_ORIGIN: http://localhost:8085
+      JWT_SECRET: ${JWT_SECRET:-lesgo-rrhh-demo-secret-change-me}
+      RRHH_API_URL: http://rrhh-backend:3000
+    ports: ["3006:3000"]
+    networks:
+      inventario: {}
+      erp: {}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  inventario-web:
+    build: ./Proyecto-SI-2/Frontend
+    container_name: inventario-web
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://inventario-api:3000
+      RRHH_UPSTREAM: http://rrhh-backend:3000
+    depends_on: [inventario-api]
+    ports: ["8085:80"]
+    networks: [inventario, erp]
+
+  compras-api:
+    build:
+      context: ./compras_SI2/backend
+      dockerfile: ../../Proyecto-SI-2/Backend/Dockerfile
+    container_name: compras-api
+    restart: unless-stopped
+    env_file:
+      - path: ./compras_SI2/backend/.env
+        required: false
+    environment:
+      CORS_ORIGIN: http://localhost:8086
+      # Compras usa JWT del portal y debe autenticar contra empleados y roles reales de RRHH.
+      FUENTE_EMPLEADOS: rrhh
+      JWT_SECRET: ${JWT_SECRET:-lesgo-rrhh-demo-secret-change-me}
+    healthcheck:
+      disable: true
+    ports: ["3007:3000", "8086:5173"]
+    networks:
+      compras: {}
+      erp: {}
+
+  compras-web:
+    build:
+      context: ./compras_SI2/frontend
+      dockerfile: ../../postventa/frontend/Dockerfile
+      target: base
+    container_name: compras-web
+    restart: unless-stopped
+    command: [npm, run, dev, --, --host, 0.0.0.0]
+    network_mode: service:compras-api
+    depends_on: [compras-api]
+
+networks:
+  erp:
+  crm:
+  rrhh:
+  logistica:
+  ecommerce:
+  finanzas:
+  postventa:
+  inventario:
+  compras:
