@@ -10,7 +10,7 @@ El módulo es dueño del **maestro de productos** (`id_producto`) y del **stock 
 
 | Módulo | Repositorio |
 | --- | --- |
-| **Inventario (este módulo)** | [PA1IN/Proyecto-SI-2](https://github.com/PA1IN/Proyecto-SI-2) (original) · [dazztyn/Inventario-SI2](https://github.com/dazztyn/Inventario-SI2) (fork) |
+| **Inventario (este módulo)** | [PA1IN/Proyecto-SI-2](https://github.com/PA1IN/Proyecto-SI-2) |
 | RRHH (portal de inicio de sesión) | [Pabluntt/Lesgo-RRHH](https://github.com/Pabluntt/Lesgo-RRHH) |
 | e-Commerce / Ventas | [benjatorress/LesGo-ECommerce](https://github.com/benjatorress/LesGo-ECommerce) |
 | Logística | [ElMatsiii/ERP-Logistica](https://github.com/ElMatsiii/ERP-Logistica) |
